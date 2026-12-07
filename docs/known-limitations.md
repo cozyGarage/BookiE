@@ -63,7 +63,7 @@ This page describes user-visible behavior and limits in the current source. Curr
 ## Platforms and packaging
 
 - Build details and release artifact status for Linux and macOS are in [platforms](platforms.md).
-- Windows is unsupported. macOS builds and runs GPUI on Metal in CI with Security.framework Keychain support implemented, while pre-built macOS release packages await the [ADR 0058](decisions/0058-gpui-primary-gtk-historical.md) / [#4048](https://github.com/cozyGarage/BookiE/issues/4048) gate.
+- Windows is not built or packaged. Linux (`x86_64` tarball) and macOS (`arm64` unsigned `BookiE.app` `.zip` bundle) both build and ship via the Release workflow; macOS downloads require a Gatekeeper bypass (System Settings -> Privacy & Security -> Open Anyway or `xattr -cr BookiE.app`) because the bundle is not Developer ID signed or notarized.
 
 ## Operation outcomes
 

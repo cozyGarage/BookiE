@@ -52,7 +52,7 @@ This page is the one-page map. Accepted [ADRs](docs/decisions/README.md) constra
 
 | Mode | Process | Notes |
 |---|---|---|
-| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Cross-platform desktop app ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Tagged releases include the Linux `x86_64` tarball; macOS builds and runs headless tests on Metal CI. |
+| Desktop (GPUI) | `bookie-gpui` (`apps/gpui`) | Cross-platform desktop app ([ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md), [ADR 0059](docs/decisions/0059-gpui-030-cutover.md)). Tagged releases publish both the Linux `x86_64` tarball and the macOS `arm64` `BookiE.app` zip. |
 | Headless MCP | `bookie-agentd` (`bookie-agentd`) | Same static drivers and `PolicyGuard` path; no GUI |
 | Audit reconciliation | `bookie-audit` (`crates/audit`) | Local command for unknown write outcomes ([ADR 0056](docs/decisions/0056-audited-reconciliation-of-unknown-write-outcomes.md)). Built via Cargo (`bookie-audit`). |
 | SSH askpass helper | `bookie-askpass` (`bookie-ssh`) | Started by system OpenSSH; asks the running BookiE process for a secret over a private socket ([connections](docs/connections.md)) |
@@ -440,12 +440,12 @@ Workspace Clippy and unit checks include the DuckDB driver like every other crat
 
 | Limit | Why |
 |---|---|
-| GPUI cross-platform targets | Built for Linux (`Vulkan`) and macOS (`Metal`), sharing UI-free core crates with `bookie-agentd`. Release artifact status stays gated under [ADR 0058](docs/decisions/0058-gpui-primary-gtk-historical.md). |
+| GPUI cross-platform targets | Built and packaged for Linux (`Vulkan`) and macOS (`Metal`), sharing UI-free core crates with `bookie-agentd`. Details: [platforms](docs/platforms.md). |
 | Static drivers | Compile-time registration; no plugin ABI. |
 | No embedded browser | Native widgets only. |
 | No in-process user scripting | Reduces attack surface beside SQL policy. |
 | Redis topology | Single endpoint; unsupported topologies and release status are in [known limitations](docs/known-limitations.md#editing-and-connections). |
-| Packaging | Linux `v*` release tags ship the GPUI `x86_64` archive; macOS packaging awaits the acceptance gate. Details: [platforms](docs/platforms.md). |
+| Packaging | Release `v*` tags build both `bookie-gpui-linux-x86_64-<version>.tar.gz` and `bookie-gpui-macos-arm64-<version>.app.zip` (unsigned `BookiE.app` bundle). Details: [platforms](docs/platforms.md). |
 
 ## How to read this architecture map
 

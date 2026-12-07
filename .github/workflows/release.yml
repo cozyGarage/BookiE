@@ -16,11 +16,14 @@ on:
       - "docs/decisions/0059-gpui-030-cutover.md"
       - "docs/platforms.md"
       - "scripts/tests/test_release_publication.py"
-      - "scripts/smoke-gpui-preview.py"
+      - "scripts/smoke-gpui.py"
       - "scripts/stage-gpui-linux.sh"
+      - "scripts/stage-gpui-macos.sh"
       - "scripts/update-third-party-notices.py"
       - "scripts/validate-release-recovery.py"
       - "scripts/release-notes.py"
+      - "apps/gpui/packaging/Info.plist.in"
+      - "apps/gpui/packaging/bookie.png"
   workflow_dispatch:
     inputs:
       artifact_run_id:
@@ -98,8 +101,9 @@ jobs:
             git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "tagged commit $GITHUB_SHA is not on main" >&2; exit 1; }
             python3 scripts/release-notes.py notes "$version" > release-notes.md
             {
-              printf '\n### Linux frontend assets\n\n'
-              echo '- GPUI frontend: unsupported Linux x86_64 preview tarball; glibc 2.39 or newer; accessibility is unverified.'
+              printf '\n### Release packages\n\n'
+              printf -- '- Linux (x86_64): bookie-gpui-linux-x86_64-%s.tar.gz (glibc 2.39 or newer, Vulkan-capable graphics).\n' "$version"
+              printf -- '- macOS (arm64): bookie-gpui-macos-arm64-%s.app.zip (unsigned BookiE.app bundle for Apple Silicon; allow in System Settings -> Privacy & Security or run "xattr -cr BookiE.app").\n' "$version"
             } >> release-notes.md
             publish=true
           fi
@@ -116,7 +120,7 @@ jobs:
           path: release-notes.md
 
   gpui-linux:
-    name: GPUI Linux preview
+    name: GPUI Linux
     if: inputs.artifact_run_id == ''
     needs: [prepare]
     runs-on: ubuntu-24.04
@@ -141,7 +145,7 @@ jobs:
         run: |
           glibc="$(getconf GNU_LIBC_VERSION | awk '{print $2}')"
           dpkg --compare-versions "$glibc" ge 2.39 || { echo "Ubuntu 24.04 build requires glibc 2.39; found $glibc" >&2; exit 1; }
-          echo "GPUI Linux preview runtime floor: glibc 2.39 or newer" >> "$GITHUB_STEP_SUMMARY"
+          echo "GPUI Linux runtime floor: glibc 2.39 or newer" >> "$GITHUB_STEP_SUMMARY"
       - name: Build GPUI
         run: |
           cargo build --release --locked -p bookie-gpui
@@ -149,7 +153,7 @@ jobs:
           CARGO_ABOUT="$(bash scripts/ensure-cargo-about.sh)"
           export CARGO_ABOUT
           python3 scripts/update-third-party-notices.py --gpui-output "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md"
-      - name: Package GPUI preview
+      - name: Package GPUI Linux
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
@@ -157,18 +161,16 @@ jobs:
           bash scripts/stage-gpui-linux.sh "$CARGO_TARGET_DIR" "dist/$name"
           printf '%s\n' "$VERSION" > "dist/${name}/VERSION"
           cat > "dist/${name}/INSTALL.txt" <<'EOF'
-          Unsupported BookiE GPUI Linux x86_64 preview.
+          BookiE GPUI Linux x86_64.
 
           Extract this archive, change into the extracted directory, and run ./bookie from a graphical X11 or Wayland session.
           Requires glibc 2.39 or newer, a Vulkan-capable graphics driver, and the host runtime
           libraries: fontconfig, freetype, Wayland client, xkbcommon, Vulkan loader and MIT Kerberos GSSAPI.
-          Table writes go through review, policy and audit on writable saved connections. Keyboard and screen-reader accessibility are unverified;
-          this artifact does not claim supported Linux platform status.
           EOF
           tar -C dist -czf "dist/${name}.tar.gz" "$name"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
-          echo "GPUI Linux preview: ${name}.tar.gz (glibc 2.39+)" >> "$GITHUB_STEP_SUMMARY"
-      - name: Smoke-launch the packaged GPUI preview
+          echo "GPUI Linux: ${name}.tar.gz (glibc 2.39+)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Smoke-launch the packaged GPUI build
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
@@ -179,7 +181,7 @@ jobs:
           mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
           env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
             XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$archive/bookie"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui.py "$smoke_dir/$archive/bookie"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: package-gpui-linux
@@ -189,12 +191,91 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  gpui-macos:
+    name: GPUI macOS
+    if: inputs.artifact_run_id == ''
+    needs: [prepare]
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      CARGO_BUILD_JOBS: 2
+      CARGO_TARGET_DIR: target
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: "1.100"
+      - uses: taiki-e/install-action@8cca0918f8471c33515202b73f56ab27f2bed283 # v2.87.29
+        with:
+          tool: cargo-about@0.9.2
+      - name: Record macOS build environment
+        run: |
+          sw_vers
+          xcode-select -p
+          xcodebuild -version
+          rustc --version
+          cargo --version
+          cargo-about --version
+          echo "GPUI macOS runner: $(sw_vers -productVersion) arm64 (Apple Metal)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build GPUI
+        run: |
+          cargo build --release --locked -p bookie-gpui
+          cargo build --release --locked -p bookie-ssh -p bookie-agentd -p bookie-audit --bins
+          python3 scripts/update-third-party-notices.py --gpui-output "${CARGO_TARGET_DIR}/THIRD_PARTY_NOTICES.md"
+      - name: Package GPUI macOS
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          archive="bookie-gpui-macos-arm64-${VERSION}.app.zip"
+          staging="dist/staging"
+          bundle="$staging/BookiE.app"
+          rm -rf "$staging"
+          bash scripts/stage-gpui-macos.sh "$CARGO_TARGET_DIR" "$bundle" "$VERSION"
+          cat > "$bundle/Contents/Resources/INSTALL.txt" <<'EOF'
+          BookiE GPUI macOS arm64 (unsigned application bundle).
+
+          Extract the archive and drag BookiE.app into /Applications (or open it directly).
+          Because this bundle is unsigned and not notarized, macOS Gatekeeper may block the first launch
+          after downloading from a browser. Allow it via System Settings -> Privacy & Security -> Open Anyway,
+          or clear the quarantine attribute before opening:
+            xattr -cr BookiE.app
+          EOF
+          ditto -c -k --sequesterRsrc --keepParent "$bundle" "dist/${archive}"
+          (cd dist && shasum -a 256 "${archive}" > "${archive}.sha256")
+          echo "GPUI macOS: ${archive} (macOS arm64, Metal)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify the packaged macOS bundle archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          archive="dist/bookie-gpui-macos-arm64-${VERSION}.app.zip"
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$verify_dir"' EXIT
+          ditto -x -k "$archive" "$verify_dir"
+          test -x "$verify_dir/BookiE.app/Contents/MacOS/bookie"
+          test -x "$verify_dir/BookiE.app/Contents/MacOS/bookie-askpass"
+          test -x "$verify_dir/BookiE.app/Contents/MacOS/bookie-agentd"
+          test -x "$verify_dir/BookiE.app/Contents/MacOS/bookie-audit"
+          test -s "$verify_dir/BookiE.app/Contents/Resources/BookiE.icns"
+          plutil -lint "$verify_dir/BookiE.app/Contents/Info.plist"
+          (cd dist && shasum -a 256 -c "bookie-gpui-macos-arm64-${VERSION}.app.zip.sha256")
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: package-gpui-macos
+          path: |
+            dist/*.app.zip
+            dist/*.app.zip.sha256
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: Draft GitHub release
     if: >-
       always() && needs.prepare.result == 'success' && needs.prepare.outputs.publish == 'true' &&
-      (needs.prepare.outputs.artifact_run != '' || needs.gpui-linux.result == 'success')
-    needs: [prepare, gpui-linux]
+      (needs.prepare.outputs.artifact_run != '' || (needs.gpui-linux.result == 'success' && needs.gpui-macos.result == 'success'))
+    needs: [prepare, gpui-linux, gpui-macos]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -214,13 +295,14 @@ jobs:
         run: |
           mkdir release
           cd artifacts
-          archive="bookie-gpui-linux-x86_64-${VERSION}.tar.gz"
-          checksum="$(sha256sum -- "$archive")"
-          if ! printf '%s\n' "$checksum" | cmp -s -- - "$archive.sha256"; then
-            echo "Missing or mismatched checksum for $archive" >&2
-            exit 1
-          fi
-          cp -- "$archive" "$archive.sha256" ../release/
+          for archive in "bookie-gpui-linux-x86_64-${VERSION}.tar.gz" "bookie-gpui-macos-arm64-${VERSION}.app.zip"; do
+            checksum="$(sha256sum -- "$archive")"
+            if ! printf '%s\n' "$checksum" | cmp -s -- - "$archive.sha256"; then
+              echo "Missing or mismatched checksum for $archive" >&2
+              exit 1
+            fi
+            cp -- "$archive" "$archive.sha256" ../release/
+          done
           cp release-notes.md ../release-notes.md
           cd ../release
           sha256sum -- * > SHA256SUMS

@@ -83,7 +83,7 @@ jobs:
             echo "- Runner: macOS 15 arm64"
             echo "- Rust: $(rustc --version)"
             echo "- Native graphics: Apple Metal via Xcode command line tools"
-            echo "- Scope: compile and headless tests only; no package or platform support claim"
+            echo "- Scope: compile, clippy, and headless platform checks (macOS release packages are built by Release)"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Lint the GPUI application
         run: cargo clippy --locked -p bookie-gpui --all-targets -- -D warnings

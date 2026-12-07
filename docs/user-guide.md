@@ -279,12 +279,12 @@ Each SQL editor keeps a bottom results area. **Ctrl+J** hides or shows it; hidin
 - No account, hosted service or paid tier.
 - No browser interface and no runtime driver plugins.
 - No SQL Server or SQLite/DuckDB database snapshots yet; managed database snapshots currently support PostgreSQL ([ADR 0015](decisions/0015-database-snapshots.md)).
-- No Windows build or prebuilt macOS installer package yet; Linux (`x86_64` archive) and macOS (native Metal source build) status is tracked in [platforms](platforms.md).
+- No Windows build; BookiE ships pre-built release packages for Linux (`x86_64` tarball) and macOS (`arm64` unsigned `BookiE.app` `.zip` bundle), tracked in [platforms](platforms.md).
 
 Keyboard shortcuts are listed above. Limits are in [known limitations](known-limitations.md).
 
 ## Third-party license notices
 
-The Linux release archive carries generated dependency notices in `THIRD_PARTY_NOTICES.md` at its top level, beside `LICENSE.md`. Read the file with a text editor or `less THIRD_PARTY_NOTICES.md` from the extracted directory. The release build generates it with `scripts/update-third-party-notices.py`.
+Both release archives carry generated dependency notices in `THIRD_PARTY_NOTICES.md` beside `LICENSE.md` (at the top level of the extracted Linux directory, and inside `BookiE.app/Contents/Resources/` on macOS). Read the file with a text editor or `less THIRD_PARTY_NOTICES.md`. The release build generates it with `scripts/update-third-party-notices.py`.
 
 These notices describe the packaged Rust dependency graph. System libraries have their own distribution-provided license records; the generated file is not a complete inventory of those libraries. The About dialog shows BookiE's own license.
