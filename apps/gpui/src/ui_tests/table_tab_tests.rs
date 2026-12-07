@@ -276,3 +276,61 @@ fn a_save_whose_tab_was_closed_drops_its_checks_instead_of_blaming_another_table
         );
     });
 }
+
+#[gpui::test]
+fn closing_an_active_table_tab_with_an_open_form_is_refused_without_closing_other_tabs(cx: &mut TestAppContext) {
+    let path = crate::ui_tests::test_kit::orders();
+    let (view, cx) = crate::save_ui_tests::saving_view(cx, &path);
+    open_table(&view, cx, "customers");
+    select(&view, cx, "orders");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.open_insert_form(cx)));
+    crate::save_ui_tests::settle_saving(cx);
+
+    let orders = tab_index(&view, cx, "orders");
+    let customers = tab_index(&view, cx, "customers");
+    view.read_with(cx, |view, _| {
+        assert!(view.insert.open);
+        assert_eq!(*view.grid_table(), table_info("orders"));
+    });
+
+    view.update(cx, |view, cx| view.close_tab(orders, cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.tabs.current(), &Tab::Table(table_info("orders")));
+        assert_eq!(*view.grid_table(), table_info("orders"));
+        assert!(view.insert.open);
+        assert!(view.table_pane_for(&table_info("orders")).is_some());
+        assert_eq!(view.status, "Finish or cancel the active form before closing the tab");
+    });
+
+    view.update(cx, |view, cx| view.close_tab(customers, cx));
+    view.read_with(cx, |view, _| {
+        assert!(!view.tabs.items.contains(&Tab::Table(table_info("customers"))));
+        assert_eq!(view.tabs.current(), &Tab::Table(table_info("orders")));
+        assert!(view.insert.open);
+    });
+}
+
+#[gpui::test]
+fn closing_an_active_table_tab_with_an_in_flight_save_is_refused_until_finished(cx: &mut TestAppContext) {
+    let (_fixture, view, cx) = connected(cx);
+    open_table(&view, cx, "beta");
+    view.update(cx, |view, _| view.save.busy = true);
+
+    let beta = tab_index(&view, cx, "beta");
+    view.update(cx, |view, cx| view.close_tab(beta, cx));
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.tabs.current(), &Tab::Table(table_info("beta")));
+        assert!(view.table_pane_for(&table_info("beta")).is_some());
+        assert_eq!(view.status, "Finish or cancel the save before closing the tab");
+    });
+
+    view.update(cx, |view, cx| {
+        view.save.busy = false;
+        view.close_tab(beta, cx);
+    });
+    view.read_with(cx, |view, _| {
+        assert!(!view.tabs.items.contains(&Tab::Table(table_info("beta"))));
+        assert_eq!(view.tabs.current(), &Tab::Table(table_info("alpha")));
+        assert_eq!(*view.grid_table(), table_info("alpha"));
+    });
+}
