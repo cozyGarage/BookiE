@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/gpui-binary.yml"
       - "scripts/install-gpui-ci-deps.sh"
-      - "scripts/smoke-gpui-preview.py"
+      - "scripts/smoke-gpui.py"
       - "scripts/stage-gpui-linux.sh"
       - "scripts/update-third-party-notices.py"
   workflow_dispatch:
@@ -84,7 +84,7 @@ jobs:
           mkdir -m 700 "$smoke_dir/home" "$smoke_dir/runtime"
           env HOME="$smoke_dir/home" XDG_RUNTIME_DIR="$smoke_dir/runtime" \
             XDG_CONFIG_HOME="$smoke_dir/home/config" XDG_DATA_HOME="$smoke_dir/home/data" \
-            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui-preview.py "$smoke_dir/$ARCHIVE/bookie"
+            xvfb-run -a dbus-run-session -- /usr/bin/python3 scripts/smoke-gpui.py "$smoke_dir/$ARCHIVE/bookie"
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         with:
           name: ${{ steps.package.outputs.name }}

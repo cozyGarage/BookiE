@@ -200,7 +200,7 @@ jobs:
           {
             echo "### Coverage, unit and sandbox tiers"
             echo
-            echo "Excludes both frontends and the driver, TLS, and"
+            echo "Excludes the GPUI frontend and the driver, TLS, and"
             echo "release tiers, which need Docker or network fixtures."
             echo
             echo '```'

@@ -1,7 +1,6 @@
 import argparse
 from pathlib import Path
 import re
-import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -12,82 +11,7 @@ FRAGMENTS = ROOT / "changelog.d"
 
 
 CATEGORIES = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
-TRAILER = re.compile(r"(?m)^Release-Note:[ \t]*(.*?)[ \t]*$")
-PULL_NUMBER = re.compile(r"\(#(\d+)\)\s*$")
 MAX_NOTE = 300
-
-
-def note_values(message):
-    """The text after each `Release-Note:` marker. A note continues over the following lines of its paragraph,
-    so a body wrapped at 72 columns keeps its whole sentence."""
-    if not TRAILER.search(message):
-        message = re.sub(r"\\n(?=Release-Note:)", "\n", message)
-    values, current = [], None
-    for line in message.splitlines():
-        match = TRAILER.match(line)
-        if match:
-            if current is not None:
-                values.append(" ".join(current))
-            current = [match.group(1)]
-        elif current is not None and line.strip() and not line.lstrip().startswith(("#", "```", "Release-Note:")):
-            current.append(line.strip())
-        elif current is not None:
-            values.append(" ".join(current))
-            current = None
-    if current is not None:
-        values.append(" ".join(current))
-    return values
-
-
-def parse_notes(message):
-    """Return (entries, errors) for the Release-Note trailers of a commit or PR body."""
-    values = note_values(message)
-    if not values:
-        return [], ["no Release-Note line: add `Release-Note: <Category>: <text>` or `Release-Note: none`"]
-    entries, errors = [], []
-    has_none = any(value.lower() == "none" for value in values)
-    for value in values:
-        if value.lower() == "none":
-            continue
-        category, _, text = value.partition(":")
-        text = text.strip()
-        if category not in CATEGORIES:
-            errors.append(f"unknown category {category!r}; use one of {', '.join(CATEGORIES)}")
-        elif not text:
-            errors.append(f"empty {category} note")
-        elif len(text) > MAX_NOTE:
-            errors.append(f"{category} note is longer than {MAX_NOTE} characters")
-        else:
-            entries.append((category, text))
-    if has_none and (entries or len(values) > 1):
-        errors.append("`Release-Note: none` cannot be combined with other notes")
-    return entries, errors
-
-
-def assemble(commits, allow_missing=False):
-    """Group the notes of (subject, message) pairs under Keep a Changelog headings."""
-    grouped = {category: [] for category in CATEGORIES}
-    problems = []
-    for subject, message in commits:
-        pull = PULL_NUMBER.search(subject)
-        if subject.startswith("Merge ") or (pull is None and not note_values(message)):
-            continue  # only a pull request merge must carry a note; a direct push may add one
-        entries, errors = parse_notes(message)
-        if errors:
-            problems.append(f"{subject}: {errors[0]}")
-            continue
-        suffix = f" (#{pull.group(1)})" if pull else ""
-        for category, text in entries:
-            grouped[category].append(text + suffix)
-    if problems and not allow_missing:
-        raise SystemExit("release notes incomplete:\n" + "\n".join(problems))
-    parts = []
-    for category in CATEGORIES:
-        if grouped[category]:
-            parts.append(f"### {category}\n\n" + "\n".join(f"- {line}" for line in grouped[category]))
-    if not parts:
-        raise SystemExit("no release notes in the selected range")
-    return "\n\n".join(parts) + "\n"
 
 
 def read_fragments(directory):
@@ -126,19 +50,6 @@ def cut_fragments(text, version, date, grouped):
     return text[:heading.end()] + "\n" + render_fragments(grouped) + text[heading.end():]
 
 
-def commits_between(since, until):
-    log = subprocess.run(
-        ["git", "log", "--reverse", "--format=%s%x1f%B%x1e", f"{since}..{until}"],
-        cwd=ROOT, check=True, capture_output=True, text=True,
-    ).stdout
-    pairs = []
-    for record in log.split("\x1e"):
-        if record.strip():
-            subject, _, message = record.strip("\n").partition("\x1f")
-            pairs.append((subject, message))
-    return pairs
-
-
 def section(text, version):
     heading = re.search(rf"(?m)^## \[{re.escape(version)}\][^\n]*\n", text)
     if heading is None:
@@ -173,7 +84,7 @@ def cut(text, version, date):
     return text.rstrip() + f"\n{version_link}\n"
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Release notes from changelog.d fragments and CHANGELOG.md.")
     commands = parser.add_subparsers(dest="command", required=True)
     notes = commands.add_parser("notes", help="print the body of one version's section")
@@ -183,27 +94,13 @@ def main():
     cutting = commands.add_parser("cut", help="move Unreleased entries under a new version heading")
     cutting.add_argument("version")
     cutting.add_argument("date")
-    checking = commands.add_parser("check", help="validate the Release-Note lines of a PR body or commit message")
-    checking.add_argument("file", nargs="?", default="-", help="path, or - for standard input")
-    fragments = commands.add_parser("fragments", help="validate the changelog.d fragments")
+    commands.add_parser("fragments", help="validate the changelog.d fragments")
     releasing = commands.add_parser("release", help="move the changelog.d fragments into CHANGELOG.md under a new version and delete them")
     releasing.add_argument("version")
     releasing.add_argument("date")
-    trailers = commands.add_parser("trailers", help="print only the validated Release-Note lines of a PR body, for `gh pr merge --body-file`")
-    trailers.add_argument("file", nargs="?", default="-", help="path, or - for standard input")
-    assembling = commands.add_parser("assemble", help="build release notes from Release-Note trailers in a commit range")
-    assembling.add_argument("--since", required=True, help="exclusive start revision, normally the previous tag")
-    assembling.add_argument("--until", default="HEAD")
-    assembling.add_argument("--allow-missing", action="store_true", help="skip commits without a Release-Note line")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.command == "tag":
         print(release_tag(args.version))
-        return
-    if args.command == "check":
-        body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
-        _, errors = parse_notes(body)
-        if errors:
-            raise SystemExit("Release-Note check failed: " + "; ".join(errors))
         return
     if args.command in ("fragments", "release"):
         grouped, errors = read_fragments(FRAGMENTS)
@@ -216,16 +113,6 @@ def main():
             for path in FRAGMENTS.glob("*.*.md"):
                 if path.name != "README.md":
                     path.unlink()
-        return
-    if args.command == "trailers":
-        body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text()
-        _, errors = parse_notes(body)
-        if errors:
-            raise SystemExit("Release-Note check failed: " + "; ".join(errors))
-        sys.stdout.write("\n".join(f"Release-Note: {value}" for value in note_values(body)) + "\n")
-        return
-    if args.command == "assemble":
-        sys.stdout.write(assemble(commits_between(args.since, args.until), args.allow_missing))
         return
     text = CHANGELOG.read_text()
     if args.command == "notes":

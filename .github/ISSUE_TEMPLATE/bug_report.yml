@@ -92,7 +92,7 @@ body:
     id: install_method
     attributes:
       label: Install or run method
-      placeholder: "cargo run, release tarball, source build, or other"
+      placeholder: "cargo run, release tarball, BookiE.app bundle, or other"
     validations:
       required: true
 
