@@ -1940,6 +1940,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlparser",
+ "syn 2.0.119",
  "tempfile",
  "testcontainers",
  "testcontainers-modules",
