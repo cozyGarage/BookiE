@@ -22,4 +22,4 @@ These dispositions do not imply that any draft overrides an accepted decision or
 | [database-workspace](database-workspace/spec.md) | `Local DBA`, developer | draft (GPUI) |
 | [governed-sql](governed-sql/spec.md) | `Local DBA`, `MCP operator` | draft |
 | [ssh-transport](ssh-transport/spec.md) | `Local DBA` | draft |
-| [secret-storage](secret-storage/spec.md) | `Local DBA`, `MCP operator` | draft (Linux Secret Service; macOS Keychain backend implemented, platform acceptance pending) |
+| [secret-storage](secret-storage/spec.md) | `Local DBA`, `MCP operator` | draft (Linux Secret Service &amp; macOS Keychain implemented; native macOS acceptance pending) |

@@ -24,7 +24,7 @@ class IssueTemplateContractTests(unittest.TestCase):
     def test_bug_report_keeps_reproduction_and_environment_fields(self):
         template = (ROOT / ".github/ISSUE_TEMPLATE/bug_report.yml").read_text()
 
-        for expected in ("Remove passwords, tokens", "id: steps", "id: linux", "id: desktop", "id: install_method"):
+        for expected in ("Remove passwords, tokens", "id: steps", "id: platform", "id: desktop", "id: install_method"):
             with self.subTest(expected=expected):
                 self.assertIn(expected, template)
 
