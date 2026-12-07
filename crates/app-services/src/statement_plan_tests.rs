@@ -968,3 +968,14 @@ fn oversized_copy_is_refused_before_statement_is_owned() {
     let error = script_statements(&sql, "postgres").unwrap_err();
     assert!(error.contains("64 MiB"), "{error}");
 }
+
+#[test]
+fn copy_payload_at_limit_is_accepted_with_crlf_and_multiple_statements() {
+    let data = "x".repeat(bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
+    let sql = format!("SELECT 1;\r\nCOPY t FROM STDIN;\r\n{data}\r\n\\.\r\nSELECT 2;");
+    let plan = script_statements(&sql, "postgres").unwrap();
+    assert_eq!(plan.statements.len(), 3);
+    let copy = bookie_core::sql_lex::copy_in_parts(&plan.statements[1], "postgres").unwrap();
+    assert!(copy.terminated);
+    assert_eq!(copy.data.len(), bookie_core::sql_lex::MAX_COPY_DATA_BYTES);
+}
