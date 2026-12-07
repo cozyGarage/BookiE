@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run a SQLite query in an extracted BookiE GPUI build on an isolated X display."""
 
+import contextlib
 import os
 from pathlib import Path
 import sqlite3
@@ -88,7 +89,7 @@ def verify_query(connection, window, app):
 
 def smoke(binary, home, log):
     fixture = home / "smoke.sqlite"
-    with sqlite3.connect(fixture) as db:
+    with contextlib.closing(sqlite3.connect(fixture)) as db, db:
         db.execute("CREATE TABLE smoke (id INTEGER PRIMARY KEY)")
         db.execute("INSERT INTO smoke VALUES (1)")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("XDG_", "WAYLAND_", "BOOKIE_"))}
@@ -124,12 +125,13 @@ def smoke(binary, home, log):
             connection.close()
 
 
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
+def main(argv=None):
+    args = sys.argv[1:] if argv is None else argv
+    if len(args) != 1:
         raise SystemExit("usage: smoke-gpui.py /path/to/bookie")
     with tempfile.TemporaryDirectory(prefix="bookie-gpui-smoke-") as directory, tempfile.TemporaryFile() as log:
         try:
-            smoke(Path(sys.argv[1]).resolve(), Path(directory), log)
+            smoke(Path(args[0]).resolve(), Path(directory), log)
             log.seek(0)
             if b"panicked at" in log.read():
                 raise RuntimeError("BookiE reported a panic")
@@ -138,3 +140,7 @@ if __name__ == "__main__":
             sys.stderr.write(log.read().decode(errors="replace"))
             raise
     print("BookiE GPUI opened a SQLite fixture, ran SELECT 1, copied its result, and exited cleanly")
+
+
+if __name__ == "__main__":
+    main()
