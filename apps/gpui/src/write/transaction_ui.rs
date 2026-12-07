@@ -479,13 +479,15 @@ impl GridView {
             if !self.live.as_ref().is_some_and(|live| live.saved.is_some()) {
                 return div();
             }
+            let label = if compact { "Begin" } else { "Begin transaction" };
             return div().child(
-                button(ButtonKind::Ghost, "begin-transaction", "Begin transaction", theme).on_click(cx.listener(
-                    |this, _, _, cx| {
+                button(ButtonKind::Ghost, "begin-transaction", label, theme)
+                    .accessibility_label("Begin transaction")
+                    .tooltip("Begin transaction")
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.begin_transaction(cx);
                         cx.notify();
-                    },
-                )),
+                    })),
             );
         };
         div()

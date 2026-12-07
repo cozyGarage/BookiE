@@ -65,6 +65,11 @@ async fn bounded_collection_listing_matches_existing_listing_for_read_role() {
     .expect("admin client");
     let db = admin.database("appdb");
     db.create_collection("visible").await.expect("create collection");
+    admin
+        .database("other_db")
+        .create_collection("hidden")
+        .await
+        .expect("create a collection outside the reader's grants");
     db.run_command(
         doc! { "createUser": "reader", "pwd": "reader-password", "roles": [{ "role": "read", "db": "appdb" }] },
     )
@@ -74,6 +79,33 @@ async fn bounded_collection_listing_matches_existing_listing_for_read_role() {
     options.username = "reader".into();
     options.password = secrecy::SecretString::new("reader-password".to_owned().into());
     let connection = MongodbDriver.connect(options).await.expect("connect reader");
+    let reader = mongodb::Client::with_uri_str(format!(
+        "mongodb://reader:reader-password@{host}:{port}/?authSource=appdb"
+    ))
+    .await
+    .expect("reader client");
+    let (names, truncated) = reader
+        .list_database_names()
+        .sorted_prefix(1, |_| true)
+        .await
+        .expect("decode an exact-cap authorized catalog");
+    assert_eq!(names, ["appdb"]);
+    assert!(!truncated);
+    let (names, truncated) = reader
+        .list_database_names()
+        .sorted_prefix(0, |_| true)
+        .await
+        .expect("decode a truncated authorized catalog");
+    assert!(names.is_empty());
+    assert!(truncated);
+    let catalog = connection
+        .list_databases_bounded_controlled(&bookie_core::OperationControl::with_timeout(
+            std::time::Duration::from_secs(10),
+        ))
+        .await
+        .expect("list the reader's visible databases");
+    assert_eq!(catalog.items, ["appdb"]);
+    assert!(!catalog.truncated);
     let existing = connection.list_tables().await;
     let bounded = connection
         .list_tables_bounded_controlled(&bookie_core::OperationControl::with_timeout(
