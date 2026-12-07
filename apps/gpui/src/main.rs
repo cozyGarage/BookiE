@@ -702,8 +702,21 @@ impl GridView {
         Self::guard_transaction_close(window, cx);
         cx.observe_self(|view, cx| view.queue_workspace_save(cx)).detach();
         cx.on_app_quit(|view, cx| view.finish_workspace_saves(cx)).detach();
-        cx.on_app_quit(|view, _| {
-            let pending = view.fonts.save.take();
+        cx.on_app_quit(|view, cx| {
+            let pending = view.fonts.save.take().map(|task| {
+                drop(task);
+                let settings = view.fonts.settings.clone();
+                let generation = view.fonts.save_generation.clone();
+                let revision = generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                let lock = view.fonts.save_lock.clone();
+                cx.background_executor().spawn(async move {
+                    if let Err(error) =
+                        panel_state::save_if_current(&lock, &generation, revision, || font_settings::save(&settings))
+                    {
+                        tracing::warn!(%error, "could not save settings on quit");
+                    }
+                })
+            });
             async move {
                 if let Some(task) = pending {
                     task.await;
