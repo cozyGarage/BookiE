@@ -272,7 +272,7 @@ impl GridView {
     }
 
     fn add_row_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<crate::surfaces::Button> {
-        self.row_change_enabled()
+        self.insert_operation_enabled()
             .then(|| self.grid_icon("insert-row", "plus", self.grid_command_tip("insert-row"), theme, cx))
     }
 

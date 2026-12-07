@@ -102,6 +102,7 @@ mod workspace_disk;
 pub mod workspace_recovery;
 pub mod workspace_state;
 pub mod workspace_tabs;
+pub mod write_capabilities;
 
 pub mod browse_query;
 

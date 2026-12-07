@@ -892,7 +892,16 @@ fn copied_upsert_inserts_and_updates_the_selected_sqlite_row(cx: &mut TestAppCon
     let write = write_session(&fixture, false);
     let execute = |sql: &str| {
         write
-            .apply(&[(sql.into(), Vec::new())], &[0], &CancellationToken::new())
+            .apply(
+                &bookie_core::TableInfo {
+                    schema: None,
+                    name: "orders".into(),
+                },
+                &bookie_app_services::write_capabilities::TableWriteIntent::Other,
+                &[(sql.into(), Vec::new())],
+                &[0],
+                &CancellationToken::new(),
+            )
             .unwrap_or_else(|error| panic!("run fixture SQL: {}", error.message));
     };
     execute("DELETE FROM orders WHERE id = 1");

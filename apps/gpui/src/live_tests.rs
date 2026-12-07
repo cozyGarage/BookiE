@@ -103,6 +103,11 @@ fn run_saved_write_with_lost_ack() {
 
     let failure = session
         .apply(
+            &bookie_core::TableInfo {
+                schema: None,
+                name: "orders".into(),
+            },
+            &bookie_app_services::write_capabilities::TableWriteIntent::Other,
             &[(sql.into(), Vec::new())],
             &[0],
             &tokio_util::sync::CancellationToken::new(),
@@ -1051,7 +1056,7 @@ fn the_row_cap_truncates_and_says_so() {
     assert!(table.is_partial());
     assert_eq!(
         table.origin(),
-        "sqlite · orders · read-only · page order may change; rows may be skipped or repeated · 4 rows loaded; result may be incomplete"
+        "sqlite · orders · read-only connection · page order may change; rows may be skipped or repeated · 4 rows loaded; result may be incomplete"
     );
     let whole = LiveTable::load(
         &fixture(),
@@ -1064,7 +1069,7 @@ fn the_row_cap_truncates_and_says_so() {
     .expect("load");
     assert_eq!(
         whole.origin(),
-        "sqlite · orders · read-only · page order may change; rows may be skipped or repeated"
+        "sqlite · orders · read-only connection · page order may change; rows may be skipped or repeated"
     );
     assert!(
         whole

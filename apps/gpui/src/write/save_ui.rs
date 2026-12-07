@@ -20,6 +20,7 @@ type PreparedSave = (
     CellSavePlan,
     Option<ForeignKeyReview>,
     Option<crate::transfer::typed_import::TypedImport>,
+    bookie_app_services::write_capabilities::TableWriteIntent,
 );
 
 struct ForeignKeyReview {
@@ -77,6 +78,7 @@ pub(crate) struct PendingSave {
     diagram: Option<(u64, Option<Vec<bookie_core::ColumnInfo>>)>,
     pub plan: CellSavePlan,
     typed_import: Option<crate::transfer::typed_import::TypedImport>,
+    write_intent: bookie_app_services::write_capabilities::TableWriteIntent,
     pub title: String,
     pub done: String,
     pub cancelled: &'static str,
@@ -131,6 +133,26 @@ impl GridView {
         self.is_writable() && self.grid.source.editable()
     }
 
+    pub(crate) fn can_change_table(&self) -> bool {
+        self.is_writable() && self.grid.source.table_mutable()
+    }
+
+    pub(crate) fn insert_operation_enabled(&self) -> bool {
+        self.can_change_table()
+            && self
+                .grid
+                .source
+                .operation_not_denied(bookie_gpui::source::WriteOperation::Insert)
+    }
+
+    pub(crate) fn delete_operation_enabled(&self) -> bool {
+        self.can_change_table()
+            && self
+                .grid
+                .source
+                .operation_not_denied(bookie_gpui::source::WriteOperation::Delete)
+    }
+
     pub(crate) fn view_edit_refusal(&self) -> Option<String> {
         self.grid.source.view_access().and_then(ViewAccess::edit_refusal)
     }
@@ -153,7 +175,7 @@ impl GridView {
             self.status = TRANSACTION_BLOCKS_SAVE.into();
             return None;
         }
-        let Some(live) = self.live.clone().filter(|_| self.can_save_edits()) else {
+        let Some(live) = self.live.clone().filter(|_| self.can_change_table()) else {
             self.status = self
                 .view_edit_refusal()
                 .unwrap_or_else(|| "Saving needs a table from a saved connection that is not read-only".into());
@@ -177,6 +199,15 @@ impl GridView {
         }
         if self.grid.cell_edit.edits.is_empty() && self.is_writable() {
             self.status = "No changes to save".into();
+            return;
+        }
+        if !self
+            .grid
+            .source
+            .operation_not_denied(bookie_gpui::source::WriteOperation::Update)
+        {
+            self.status = "The current database role is not permitted to update this table".into();
+            cx.notify();
             return;
         }
         let Some(live) = self.save_session() else {
@@ -213,6 +244,15 @@ impl GridView {
         let Some(live) = self.save_session() else {
             return;
         };
+        if !self
+            .grid
+            .source
+            .operation_not_denied(bookie_gpui::source::WriteOperation::Delete)
+        {
+            self.status = "The current database role is not permitted to delete rows from this table".into();
+            cx.notify();
+            return;
+        }
         let cursor_row = self.grid.cell_cursor.map(|cursor| {
             let row = self.base() + cursor.row as u64;
             bookie_gpui::selection::Selection {
@@ -334,28 +374,51 @@ impl GridView {
                             },
                             None,
                             Some(typed),
+                            bookie_app_services::write_capabilities::TableWriteIntent::Other,
                         ));
                     }
                     let (columns, access) = live.edit_columns(&table)?;
                     if let Some(refusal) = view_refusal(&request, &access) {
                         return Err(refusal);
                     }
+                    let capability_read = live
+                        .table_write_capabilities_controlled(&table, &tokio_util::sync::CancellationToken::new());
+                    let write_capabilities = capability_read
+                        .as_ref()
+                        .cloned()
+                        .unwrap_or_else(|_| bookie_core::ObjectWriteCapabilities::unknown());
                     let target = SaveTarget {
                         driver_id: &live.driver_id,
                         schema: table.schema.as_deref(),
                         table: &table.name,
                         columns: &columns,
                     };
+                    use bookie_app_services::write_capabilities::TableWriteIntent;
                     let planned = match request {
                         SaveRequest::Edits(changes) => {
-                            plan_cell_saves(target, &grid_columns, &changes).map_err(|error| error.to_string())
+                            let columns = changes
+                                .iter()
+                                .filter_map(|change| grid_columns.get(change.column).cloned())
+                                .collect();
+                            plan_cell_saves(target, &grid_columns, &changes)
+                                .map(|plan| (plan, TableWriteIntent::Update { columns }))
+                                .map_err(|error| error.to_string())
                         }
                         SaveRequest::Draft(draft) => {
                             draft.validate_columns(&columns)?;
-                            plan_cell_saves(target, &grid_columns, &draft.changes).map_err(|error| error.to_string())
+                            let columns = draft
+                                .changes
+                                .iter()
+                                .filter_map(|change| grid_columns.get(change.column).cloned())
+                                .collect();
+                            plan_cell_saves(target, &grid_columns, &draft.changes)
+                                .map(|plan| (plan, TableWriteIntent::Update { columns }))
+                                .map_err(|error| error.to_string())
                         }
                         SaveRequest::Deletes(rows) => {
-                            plan_row_deletes(target, &grid_columns, &rows).map_err(|error| error.to_string())
+                            plan_row_deletes(target, &grid_columns, &rows)
+                                .map(|plan| (plan, TableWriteIntent::Delete))
+                                .map_err(|error| error.to_string())
                         }
                         SaveRequest::Insert(named) => {
                             let driver = drivers_registry::default_registry()
@@ -365,10 +428,19 @@ impl GridView {
                                 driver.capabilities().enum_input_style,
                                 driver.value_input_capabilities(),
                             );
-                            plan_row_insert_named(target, &named, &hooks).map_err(|error| error.to_string())
+                            let columns = named
+                                .iter()
+                                .filter(|(_, text)| text.as_deref() != Some(""))
+                                .map(|(name, _)| name.clone())
+                                .collect();
+                            plan_row_insert_named(target, &named, &hooks)
+                                .map(|plan| (plan, TableWriteIntent::Insert { columns }))
+                                .map_err(|error| error.to_string())
                         }
                         SaveRequest::Import(file, choices) => {
-                            plan_file_import(target, &live.driver_id, &file, &choices)
+                            plan_file_import(target, &live.driver_id, &file, &choices).map(|(plan, columns)| {
+                                (plan, TableWriteIntent::Insert { columns })
+                            })
                         }
                         SaveRequest::Structure(kind, text) => {
                             let structure = if kind.needs_structure() {
@@ -377,9 +449,28 @@ impl GridView {
                                 Default::default()
                             };
                             plan_structure(target, kind, &text, &structure)
+                                .map(|plan| (plan, TableWriteIntent::Other))
                         }
                     };
-                    planned.map(|plan| (plan, None, None))
+                    let (mut plan, intent) = planned?;
+                    bookie_app_services::write_capabilities::validate_intent(&write_capabilities, &intent)
+                        .map_err(|error| error.to_string())?;
+                    let capability = match &intent {
+                        TableWriteIntent::Insert { .. } => Some(&write_capabilities.insert),
+                        TableWriteIntent::Update { .. } => Some(&write_capabilities.update),
+                        TableWriteIntent::Delete => Some(&write_capabilities.delete),
+                        TableWriteIntent::Other => None,
+                    };
+                    if capability_read.is_err()
+                        || capability.is_some_and(|capability| {
+                            matches!(capability, bookie_core::WriteCapability::Unknown)
+                        })
+                    {
+                        plan.preview.push_str(
+                            "\n\nServer write permission is unverified. PolicyGuard and the database will decide when the write is applied.",
+                        );
+                    }
+                    Ok((plan, None, None, intent))
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -428,7 +519,15 @@ impl GridView {
                     statements: planned.statements,
                     expect_one: Vec::new(),
                 };
-                Ok(((plan, None, None), columns))
+                Ok((
+                    (
+                        plan,
+                        None,
+                        None,
+                        bookie_app_services::write_capabilities::TableWriteIntent::Other,
+                    ),
+                    columns,
+                ))
             },
             cx,
         );
@@ -539,13 +638,13 @@ impl GridView {
             return;
         }
         match planned {
-            Ok((plan, _, None)) if plan.statements.is_empty() => {
+            Ok((plan, _, None, _)) if plan.statements.is_empty() => {
                 self.remove_grid_draft(draft);
                 self.grid.cell_edit.edits.clear();
                 self.reset_edit_history();
                 self.status = "Nothing changed, so there is nothing to save".into();
             }
-            Ok((plan, relationship, typed_import)) => {
+            Ok((plan, relationship, typed_import, write_intent)) => {
                 let count = typed_import
                     .as_ref()
                     .map_or(plan.statements.len(), crate::transfer::typed_import::TypedImport::rows);
@@ -557,6 +656,7 @@ impl GridView {
                     diagram: None,
                     plan,
                     typed_import,
+                    write_intent,
                     title: labels.title.replace("{rows}", &rows),
                     done: labels.done.replace("{rows}", &rows),
                     cancelled: labels.cancelled,
@@ -706,6 +806,7 @@ impl GridView {
         let relationship = pending.relationship;
         let (statements, expect_one) = (pending.plan.statements, pending.plan.expect_one);
         let typed_import = pending.typed_import;
+        let write_intent = pending.write_intent;
         self.save.cancellation = typed_import.as_ref().map(|_| cancellation.clone());
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -755,7 +856,7 @@ impl GridView {
                                 Some(crate::transfer::typed_import::TypedImport::Redis { database, items }) => {
                                     write.import_key_values(database, items, cancellation.clone()).await.map(|count| bookie_core::TransactionExecResult { rows_affected: vec![count], messages: Default::default() })
                                 }
-                                None => write.apply(&statements, &expect_one, &cancellation),
+                                None => write.apply(&table, &write_intent, &statements, &expect_one, &cancellation),
                             }
                         }
                         Err(message) => Err(SaveFailure {
@@ -1057,6 +1158,7 @@ fn prepare_diagram_foreign_key(
             target_columns,
         }),
         None,
+        bookie_app_services::write_capabilities::TableWriteIntent::Other,
     ))
 }
 
@@ -1090,7 +1192,7 @@ fn plan_file_import(
     driver_id: &str,
     file: &std::path::Path,
     choices: &bookie_app_services::csv_import_plan::ImportChoices,
-) -> Result<CellSavePlan, String> {
+) -> Result<(CellSavePlan, Vec<String>), String> {
     let capabilities = drivers_registry::default_registry()
         .get(driver_id)
         .map(|driver| driver.capabilities())
@@ -1131,11 +1233,14 @@ fn plan_file_import(
         plan.imported_columns.join(", "),
         plan.preview
     );
-    Ok(CellSavePlan {
-        statements: plan.statements,
-        expect_one: Vec::new(),
-        preview,
-    })
+    Ok((
+        CellSavePlan {
+            statements: plan.statements,
+            expect_one: Vec::new(),
+            preview,
+        },
+        plan.imported_columns,
+    ))
 }
 
 #[cfg(test)]

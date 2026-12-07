@@ -34,7 +34,9 @@ pub(crate) fn staged_paste(targets: &[PasteTarget]) -> StagedPaste {
 
 impl GridView {
     pub(crate) fn paste_actions(&self) -> Vec<Action> {
-        let enabled = self.grid.cell_cursor.is_some() && self.grid.source.editable() && self.grid.compare.is_none();
+        let enabled = self.grid.cell_cursor.is_some_and(|cursor| {
+            self.grid.source.editable() && self.grid.source.update_column_not_denied(cursor.column)
+        }) && self.grid.compare.is_none();
         vec![
             Action {
                 id: "paste-cells",
@@ -73,7 +75,7 @@ impl GridView {
             .map(|cell| {
                 let row = self.source_row(self.base() + u64::from(cell.row));
                 let current = self.cell_at(row, cell.col);
-                if !allowed(cell.col, &current) {
+                if !allowed(cell.col, &current) || !self.grid.source.update_column_not_denied(cell.col) {
                     return Err(format!(
                         "A cell in column {} cannot be edited, so nothing was pasted",
                         cell.col + 1
@@ -113,6 +115,12 @@ impl GridView {
             .ok_or("The selected column is no longer available")?;
         let source_row = self.source_row(self.base() + u64::from(cell.row));
         let current = self.cell_at(source_row, cell.col);
+        if !self.grid.source.update_column_not_denied(cell.col) {
+            return Err(format!(
+                "The current database role cannot update column {}",
+                column.name
+            ));
+        }
         let text_column = if column.data_type.trim().is_empty() {
             matches!(&current, Cell::Text(_))
         } else {
@@ -180,7 +188,13 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.grid.source.editable() || self.grid.compare.is_some() {
+        if !self.grid.source.editable()
+            || self
+                .grid
+                .cell_cursor
+                .is_none_or(|cursor| !self.grid.source.update_column_not_denied(cursor.column))
+            || self.grid.compare.is_some()
+        {
             self.status = "The selected result cannot be edited".into();
             return;
         }
@@ -201,7 +215,13 @@ impl GridView {
             self.status = "Save or cancel the review before pasting".into();
             return;
         }
-        if !self.grid.source.editable() || self.grid.compare.is_some() {
+        if !self.grid.source.editable()
+            || self
+                .grid
+                .cell_cursor
+                .is_none_or(|cursor| !self.grid.source.update_column_not_denied(cursor.column))
+            || self.grid.compare.is_some()
+        {
             self.status = "The selected result cannot be edited".into();
             return;
         }
