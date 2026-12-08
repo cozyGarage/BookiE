@@ -1170,9 +1170,7 @@ impl LiveSession {
         let column_nullability = table_column_nullability(&result.columns, &table_columns);
         let mut columns: Vec<_> = result.columns.iter().map(column_meta).collect();
         for column in &mut columns {
-            if let Some(table_column) = table_columns.iter().find(|info| info.name == column.name) {
-                column.data_type.clone_from(&table_column.data_type);
-            }
+            apply_table_grid_schema_type(column, &table_columns);
             column.primary_key = key.contains(&column.name);
         }
         Ok(LiveTable {
@@ -2457,6 +2455,15 @@ pub(crate) fn column_meta(info: &ColumnInfo) -> ColumnMeta {
     }
 }
 
+fn apply_table_grid_schema_type(column: &mut ColumnMeta, table_columns: &[ColumnInfo]) {
+    if let Some(table_column) = table_columns
+        .iter()
+        .find(|table_column| table_column.name == column.name)
+    {
+        column.data_type.clone_from(&table_column.data_type);
+    }
+}
+
 fn table_column_nullability(result_columns: &[ColumnInfo], table_columns: &[ColumnInfo]) -> Vec<Option<bool>> {
     let nullable_by_name: HashMap<&str, bool> = table_columns
         .iter()
@@ -2566,6 +2573,34 @@ mod column_meta_tests {
             domain_type: None,
         });
         assert_eq!((column.data_type.as_str(), column.primary_key), ("integer", true));
+    }
+
+    #[test]
+    fn table_grid_uses_canonical_schema_type_for_draft_validation() {
+        let column = |name: &str, data_type: &str| ColumnInfo {
+            name: name.into(),
+            data_type: data_type.into(),
+            nullable: false,
+            primary_key: false,
+            is_auto_increment: false,
+            default_value: None,
+            is_generated: false,
+            comment: None,
+            collation: None,
+            ddl_data_type: None,
+            enum_type: None,
+            domain_type: None,
+        };
+        let result_column = column_meta(&column("id", "int4"));
+        let table_columns = [column("id", "integer")];
+
+        let mut grid_column = result_column;
+        apply_table_grid_schema_type(&mut grid_column, &table_columns);
+        assert_eq!(grid_column.data_type, "integer");
+
+        let mut alias_column = column_meta(&column("alias", "int4"));
+        apply_table_grid_schema_type(&mut alias_column, &table_columns);
+        assert_eq!(alias_column.data_type, "int4");
     }
 
     #[test]
