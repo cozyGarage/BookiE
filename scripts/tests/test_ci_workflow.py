@@ -879,7 +879,9 @@ class CiWorkflowTests(unittest.TestCase):
             self.assertNotIn("ensure-ci-build-image", gpui_job)
             self.assertNotIn("container:", gpui_job)
             self.assertIn("bash scripts/install-gpui-ci-deps.sh", gpui_job)
-        self.assertIn("libxkbcommon-x11-dev", (ROOT / "scripts/install-gpui-ci-deps.sh").read_text())
+        gpui_dependencies = (ROOT / "scripts/install-gpui-ci-deps.sh").read_text()
+        self.assertIn("libxkbcommon-x11-dev", gpui_dependencies)
+        self.assertIn("mesa-vulkan-drivers", gpui_dependencies)
 
     def test_test_bundle_publication_contains_only_provider_consumed_groups(self):
         bundle_groups = json.loads((ROOT / "scripts/ci-test-bundle-groups.json").read_text())
