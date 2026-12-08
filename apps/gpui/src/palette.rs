@@ -394,12 +394,24 @@ pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<
         scored.into_iter().map(|(order, _)| order).collect()
     };
 
-    let grouped = GROUPS.into_iter().flat_map(|group_name| {
-        matched
-            .iter()
-            .copied()
-            .filter(move |index| group(actions[*index].id) == group_name)
-    });
+    let mut groups: Vec<_> = GROUPS
+        .into_iter()
+        .filter_map(|group_name| {
+            let indices: Vec<_> = matched
+                .iter()
+                .copied()
+                .filter(|index| group(actions[*index].id) == group_name)
+                .collect();
+            let best_score = indices
+                .first()
+                .map_or(0, |index| fuzzy_score(query, &actions[*index].label));
+            (!indices.is_empty()).then_some((best_score, indices))
+        })
+        .collect();
+    if !query.trim().is_empty() {
+        groups.sort_by(|left, right| right.0.cmp(&left.0));
+    }
+    let grouped = groups.into_iter().flat_map(|(_, indices)| indices);
     first.iter().copied().chain(grouped).collect()
 }
 
@@ -558,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn exact_matches_rank_before_weak_matches_in_earlier_groups() {
+    fn prefix_matches_rank_before_weak_matches_in_earlier_groups() {
         let list = [
             Action {
                 id: "filter",
