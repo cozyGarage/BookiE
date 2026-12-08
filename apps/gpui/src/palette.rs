@@ -409,7 +409,7 @@ pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<
         })
         .collect();
     if !query.trim().is_empty() {
-        groups.sort_by(|left, right| right.0.cmp(&left.0));
+        groups.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     }
     let grouped = groups.into_iter().flat_map(|(_, indices)| indices);
     first.iter().copied().chain(grouped).collect()
