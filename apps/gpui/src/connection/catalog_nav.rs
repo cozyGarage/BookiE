@@ -665,7 +665,7 @@ impl GridView {
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let write = self.save.write.as_ref().map(|(_, session)| session.clone());
-        let refresh_duckdb = session.driver_id == "duckdb";
+        let reopen_read_session = session.reopen_read_session_after_write;
         let origin = self
             .search
             .origin
@@ -688,7 +688,7 @@ impl GridView {
             let (read_session, loaded, checked) = cx
                 .background_executor()
                 .spawn(async move {
-                    let read_session = if refresh_duckdb {
+                    let read_session = if reopen_read_session {
                         origin
                             .as_ref()
                             .ok_or_else(|| "the connection origin is unavailable".to_string())

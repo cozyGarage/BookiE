@@ -1610,6 +1610,16 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
             pending.plan.preview
         );
     });
+    let table = view.read_with(cx, |view, _| view.grid_table().clone());
+    view.update(cx, |view, _| {
+        view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            comment: None,
+            estimated_rows: Some(6),
+            schema: table.schema.clone(),
+            name: table.name.clone(),
+            bytes: 0,
+        }]);
+    });
     assert_eq!(order_count(&path), "6", "nothing is imported before the user confirms");
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
@@ -1618,6 +1628,10 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
         assert_eq!(view.save.banner, Some(("Imported 2 rows".to_string(), false)));
         assert!(!view.import.open, "the bar closes once the rows are saved");
         assert_eq!(view.grid(cx).source.total(), 8);
+        assert!(
+            view.table_sizes.stats(table.schema.as_deref(), &table.name).is_none(),
+            "a successful import does not leave the old row estimate visible"
+        );
     });
     assert_eq!(order_count(&path), "8");
     let stored = LiveSession::open(&Origin::File(path.to_path_buf()))

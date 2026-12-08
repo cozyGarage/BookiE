@@ -84,6 +84,7 @@ pub struct DriverCapabilities {
     pub data_model: DataModel,
     pub enum_input_style: EnumInputStyle,
     pub is_file_based: bool,
+    pub reopen_read_session_after_write: bool,
     pub ddl_is_transactional: bool,
     pub reports_rows_affected: bool,
     pub supports_database_listing: bool,
@@ -143,6 +144,7 @@ pub trait DatabaseDriver: Send + Sync {
             data_model: self.data_model(),
             enum_input_style: self.enum_input_style(),
             is_file_based: self.is_file_based(),
+            reopen_read_session_after_write: self.reopen_read_session_after_write(),
             ddl_is_transactional: self.ddl_is_transactional(),
             reports_rows_affected: self.reports_rows_affected(),
             supports_database_listing: self.supports_database_listing(),
@@ -188,6 +190,10 @@ pub trait DatabaseDriver: Send + Sync {
     }
 
     fn is_file_based(&self) -> bool {
+        false
+    }
+
+    fn reopen_read_session_after_write(&self) -> bool {
         false
     }
 
