@@ -145,6 +145,15 @@ fn infer_parameter_value(text: &str) -> Value {
 }
 
 pub fn extract_named_parameters(sql: &str, driver_id: &str) -> NamedParameters {
+    if driver_id == "redis" {
+        return NamedParameters {
+            sql: sql.to_string(),
+            names: Vec::new(),
+            bindings: Vec::new(),
+            replacements: Vec::new(),
+        };
+    }
+
     let mut out = String::with_capacity(sql.len());
     let mut names: Vec<String> = Vec::new();
     let mut bindings: Vec<String> = Vec::new();
