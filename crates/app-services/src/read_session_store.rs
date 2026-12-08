@@ -101,6 +101,7 @@ pub struct OpenedSession {
     pub session_id: SessionId,
     pub label: String,
     pub driver_id: String,
+    pub reopen_read_session_after_write: bool,
     pub tables: Vec<bookie_core::TableInfo>,
     pub catalog_truncated: bool,
     pub supports_snapshot_cursor: bool,
@@ -674,10 +675,15 @@ impl ReadSessionStore {
     }
 
     fn register(&self, session: ReadSession, label: String) -> OpenedSession {
+        let reopen_read_session_after_write = self
+            .registry
+            .get(&session.driver_id)
+            .is_some_and(|driver| driver.capabilities().reopen_read_session_after_write);
         let summary = OpenedSession {
             session_id: SessionId::new(),
             label,
             driver_id: session.driver_id.clone(),
+            reopen_read_session_after_write,
             tables: session.tables.clone(),
             catalog_truncated: session.catalog_truncated,
             supports_snapshot_cursor: session.supports_snapshot_cursor(),
