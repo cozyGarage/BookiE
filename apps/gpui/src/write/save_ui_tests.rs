@@ -49,10 +49,12 @@ fn writable_table(path: &std::path::Path) -> std::sync::Arc<bookie_gpui::live::L
     std::sync::Arc::get_mut(&mut session)
         .expect("the session is not shared yet")
         .writable = Some(uuid::Uuid::new_v4());
-    let table = TableInfo {
-        schema: None,
-        name: "orders".into(),
-    };
+    let table = session
+        .tables()
+        .iter()
+        .find(|table| table.name == "orders")
+        .cloned()
+        .expect("orders is listed");
     std::sync::Arc::new(
         session
             .load_table_controlled(&table, 100, &tokio_util::sync::CancellationToken::new())
@@ -222,6 +224,70 @@ fn a_cell_value_that_looks_like_sql_is_saved_as_literal_text(cx: &mut TestAppCon
         6,
         "no statement inside the value ran"
     );
+}
+
+#[gpui::test]
+fn a_duckdb_grid_save_refreshes_the_open_table_and_later_queries(cx: &mut TestAppContext) {
+    use bookie_core::ConnectOptions;
+    use bookie_gpui::model::CellText;
+    use bookie_gpui::source::ResultSource;
+
+    let directory = TestDirectory::new("duckdb-save-refresh");
+    let path = directory.file("orders.duckdb");
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let driver = drivers_registry::default_registry().get("duckdb").unwrap();
+        driver.initialize_new_database_file(&path).unwrap();
+        let connection = driver
+            .connect(ConnectOptions {
+                database: path.to_string_lossy().into_owned(),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        connection
+            .execute("CREATE TABLE orders (id BIGINT PRIMARY KEY, customer VARCHAR)")
+            .await
+            .unwrap();
+        connection
+            .execute("INSERT INTO orders VALUES (1, 'Ada')")
+            .await
+            .unwrap();
+    });
+
+    let (view, cx) = saving_view(cx, &path);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            view.search.origin = Some(bookie_gpui::live::Origin::File(path.clone()));
+        })
+    });
+    let write = write_session(&path, false);
+    cx.update(|_, cx| {
+        view.update(cx, |view, _| {
+            let id = view.live.as_ref().and_then(|live| live.writable).expect("writable");
+            view.save.write = Some((id, write));
+        })
+    });
+    queue_edit(&view, cx, "Grace");
+    cx.update(|_, cx| view.update(cx, |view, cx| view.request_save(cx)));
+    until(&view, cx, "save review", |view| view.save.pending.is_some());
+    cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
+    until_with_context(&view, cx, "save and table reload", |view, cx| {
+        !view.save.busy && view.cell_edit(cx).edits.is_empty()
+    });
+
+    assert_eq!(saved_customer(&path, 1), "Grace", "the write reached the DuckDB file");
+    let live = view.read_with(cx, |view, _| view.live.clone().expect("live DuckDB session"));
+    let query = live
+        .run_query("SELECT customer FROM orders WHERE id = 1", 10)
+        .expect("a new query runs against the open DuckDB session");
+    assert_eq!(query.row(0)[0].display(), "Grace");
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).source.row(0)[1].display(), "Grace");
+    });
 }
 
 #[gpui::test]
@@ -1544,6 +1610,16 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
             pending.plan.preview
         );
     });
+    let table = view.read_with(cx, |view, _| view.grid_table().clone());
+    view.update(cx, |view, _| {
+        view.table_sizes = bookie_app_services::table_sizes::SizeIndex::new(vec![bookie_core::TableSize {
+            comment: None,
+            estimated_rows: Some(6),
+            schema: table.schema.clone(),
+            name: table.name.clone(),
+            bytes: 0,
+        }]);
+    });
     assert_eq!(order_count(&path), "6", "nothing is imported before the user confirms");
 
     cx.update(|_, cx| view.update(cx, |view, cx| view.confirm_save(cx)));
@@ -1552,6 +1628,10 @@ fn a_csv_file_is_reviewed_then_imported_in_one_transaction_and_the_table_shows_t
         assert_eq!(view.save.banner, Some(("Imported 2 rows".to_string(), false)));
         assert!(!view.import.open, "the bar closes once the rows are saved");
         assert_eq!(view.grid(cx).source.total(), 8);
+        assert!(
+            view.table_sizes.stats(table.schema.as_deref(), &table.name).is_none(),
+            "a successful import does not leave the old row estimate visible"
+        );
     });
     assert_eq!(order_count(&path), "8");
     let stored = LiveSession::open(&Origin::File(path.to_path_buf()))
