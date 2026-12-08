@@ -127,10 +127,10 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
 fn palette_outside_click_dismisses_without_opening_the_covered_dropdown(cx: &mut TestAppContext) {
     let (view, cx) = crate::ui_tests::open(cx);
     cx.simulate_resize(size(px(900.0), px(760.0)));
+    let trigger = cx.update(|window, _| window.find_by_label("Import or export connections").bounds());
     cx.simulate_keystrokes("ctrl-shift-p");
     cx.run_until_parked();
 
-    let trigger = cx.update(|window, _| window.find_by_label("Import or export connections").bounds());
     cx.simulate_click(trigger.center(), Default::default());
     cx.run_until_parked();
 
@@ -159,6 +159,30 @@ fn palette_outside_click_dismisses_without_opening_the_covered_dropdown(cx: &mut
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     cx.update(|window, _| assert!(window.try_find_by_label("Import…").is_none()));
+}
+
+#[gpui::test]
+fn opening_the_palette_closes_an_open_import_export_dropdown(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    let trigger = cx.update(|window, _| window.find_by_label("Import or export connections").bounds());
+    cx.simulate_click(trigger.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|window, _| window.find_by_label("Import…"));
+
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.read_with(cx, |view, _| assert!(view.palette.open));
+    cx.update(|window, _| assert!(window.try_find_by_label("Import…").is_none()));
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert!(!view.palette.open));
+    cx.update(|window, _| {
+        assert!(window.try_find_by_label("Import or export connections").is_some());
+        assert!(window.try_find_by_label("Import…").is_none());
+    });
 }
 
 #[gpui::test]
