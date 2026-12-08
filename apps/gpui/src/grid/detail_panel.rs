@@ -105,7 +105,7 @@ impl GridView {
         filter: &str,
         hide_null: bool,
         cx: &gpui::App,
-    ) -> Option<Vec<(usize, String, String)>> {
+    ) -> Option<Vec<(usize, String, String, bool)>> {
         if self.grid(cx).compare.is_some() {
             return None;
         }
@@ -259,7 +259,7 @@ impl GridView {
                         div()
                             .flex()
                             .flex_col()
-                            .children(fields.into_iter().map(|(column, name, value)| {
+                            .children(fields.into_iter().map(|(column, name, value, is_null)| {
                                 div()
                                     .id(format!("row-detail-field-{column}"))
                                     .debug_selector(move || format!("row-detail-field-{column}"))
@@ -269,7 +269,15 @@ impl GridView {
                                     .border_b_1()
                                     .hairline(theme)
                                     .child(div().caption().muted_text(theme).child(name))
-                                    .child(div().min_w_0().child(value))
+                                    .child(
+                                        div()
+                                            .id(format!("row-detail-field-value-{column}"))
+                                            .min_w_0()
+                                            .when(is_null, |value| {
+                                                value.italic().muted_text(theme).aria_label("SQL NULL")
+                                            })
+                                            .child(value),
+                                    )
                             }))
                     },
                 )
@@ -393,7 +401,7 @@ fn filtered_fields(
     row: &[Cell],
     filter: &str,
     hide_null: bool,
-) -> Vec<(usize, String, String)> {
+) -> Vec<(usize, String, String, bool)> {
     let filter = filter.to_lowercase();
     columns
         .iter()
@@ -403,14 +411,19 @@ fn filtered_fields(
             if hide_null && matches!(cell, Some(Cell::Null)) {
                 return None;
             }
-            let value = cell.map_or_else(|| "Missing value".into(), bookie_gpui::preview::cell_preview);
+            let is_null = matches!(cell, Some(Cell::Null));
+            let value = match cell {
+                Some(Cell::Null) => "∅".into(),
+                Some(cell) => bookie_gpui::preview::cell_preview(cell),
+                None => "Missing value".into(),
+            };
             if !filter.is_empty()
                 && !column.name.to_lowercase().contains(&filter)
                 && !value.to_lowercase().contains(&filter)
             {
                 return None;
             }
-            Some((index, column.name.clone(), value))
+            Some((index, column.name.clone(), value, is_null))
         })
         .collect()
 }
@@ -483,6 +496,7 @@ mod tests {
             column("optional"),
             column("payload"),
             column("unicode"),
+            column("literal_null"),
         ];
         let row = [
             Value::Text("first".into()),
@@ -491,12 +505,13 @@ mod tests {
             Value::Null,
             Value::Undecodable("numeric".into()),
             Value::Text("Café 🧪".into()),
+            Value::Text("NULL".into()),
         ];
 
         assert_eq!(
             filtered_fields(&columns, &row, "tag", false)
                 .iter()
-                .map(|(index, name, _)| (*index, name.as_str()))
+                .map(|(index, name, _, _)| (*index, name.as_str()))
                 .collect::<Vec<_>>(),
             [(0, "tag"), (1, "tag")]
         );
@@ -505,10 +520,23 @@ mod tests {
         assert_eq!(filtered_fields(&columns, &row, "undecodable", false)[0].0, 4);
 
         let visible = filtered_fields(&columns, &row, "", true);
-        assert_eq!(visible.iter().map(|field| field.0).collect::<Vec<_>>(), [0, 1, 2, 4, 5]);
+        assert_eq!(
+            visible.iter().map(|field| field.0).collect::<Vec<_>>(),
+            [0, 1, 2, 4, 5, 6]
+        );
         assert_eq!(visible[2].2, "");
         assert_eq!(visible[3].2, "<undecodable numeric>");
-        assert!(filtered_fields(&columns, &row, "NULL", true).is_empty());
-        assert_eq!(filtered_fields(&columns, &row, "NULL", false)[0].0, 3);
+        assert_eq!(filtered_fields(&columns, &row, "NULL", true)[0].0, 6);
+        assert_eq!(filtered_fields(&columns, &row, "NULL", false)[0].0, 6);
+    }
+
+    #[test]
+    fn row_fields_distinguish_sql_null_from_literal_null() {
+        let columns = [column("nullable"), column("literal")];
+        let row = [Value::Null, Value::Text("NULL".into())];
+        let fields = filtered_fields(&columns, &row, "", false);
+
+        assert_eq!(fields[0], (0, "nullable".into(), "∅".into(), true));
+        assert_eq!(fields[1], (1, "literal".into(), "NULL".into(), false));
     }
 }

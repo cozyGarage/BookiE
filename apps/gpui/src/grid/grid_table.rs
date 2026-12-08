@@ -179,7 +179,7 @@ pub struct GridDelegate {
     cell_style: (Vec<bool>, bool),
     source: Option<Source>,
     map: RowMap,
-    cached: Option<(usize, Vec<(String, bool)>)>,
+    cached: Option<CachedCellLabels>,
     edits: Edits,
     editor: Option<(usize, usize, gpui::AnyView)>,
     pin_scope: Option<PinScope>,
@@ -188,6 +188,9 @@ pub struct GridDelegate {
     pin_counts: HashMap<PinScope, usize>,
     manual_widths: HashMap<WidthScope, HashMap<String, f32>>,
 }
+
+pub(crate) type CellLabel = (String, bool, bool);
+type CachedCellLabels = (usize, Vec<CellLabel>);
 
 type GridColumns = (Vec<(String, f32)>, Vec<bool>, Vec<(String, bool)>);
 
@@ -587,16 +590,15 @@ impl TableDelegate for GridDelegate {
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
         let source_col = self.projection.source_index(col_ix).unwrap_or(col_ix);
+        let theme = Theme::current(cx);
         let is_numeric = self.numeric.get(source_col).copied().unwrap_or(false);
-        let edited_tint = self
-            .is_edited(row_ix, source_col)
-            .then(|| gpui::rgb(Theme::current(cx).edited));
+        let edited_tint = self.is_edited(row_ix, source_col).then(|| gpui::rgb(theme.edited));
         let dataset_row = self.map.base + row_ix as u64;
         let range_tint = self
             .map
             .selected
             .filter(|(first, last)| (*first..=*last).contains(&dataset_row))
-            .map(|_| gpui::rgb(Theme::current(cx).active_row));
+            .map(|_| gpui::rgb(theme.active_row));
         match &self.editor {
             Some((row, column, view)) if *row == row_ix && *column == source_col => {
                 div().w_full().flex().when(is_numeric, |el| el.justify_end()).child(
@@ -608,7 +610,7 @@ impl TableDelegate for GridDelegate {
                 )
             }
             _ => {
-                let (text, right) = self.label_of(row_ix, source_col);
+                let (text, right, is_null) = self.label_of(row_ix, source_col);
                 let fk_label = self
                     .map
                     .source_row(row_ix)
@@ -635,36 +637,40 @@ impl TableDelegate for GridDelegate {
                         cell.text_color(gpui::rgb(crate::surfaces::link_colour(Theme::current(cx))))
                     });
                 let cell = match fk_label {
-                    Some(label) => {
-                        let theme = Theme::current(cx);
-                        cell.flex()
-                            .items_center()
-                            .when(right, |cell| cell.justify_end())
-                            .child(
-                                div()
-                                    .debug_selector(move || format!("fk-display-value-{row_ix}-{source_col}"))
-                                    .flex_none()
-                                    .max_w_full()
-                                    .overflow_hidden()
-                                    .when(!wrap, |value| value.whitespace_nowrap().text_ellipsis())
-                                    .when(wrap, |value| value.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
-                                    .child(text),
-                            )
-                            .child(
-                                div()
-                                    .debug_selector(move || format!("fk-display-label-{row_ix}"))
-                                    .min_w_0()
-                                    .flex_shrink(1.0)
-                                    .overflow_hidden()
-                                    .whitespace_nowrap()
-                                    .text_ellipsis()
-                                    .text_color(gpui::rgb(theme.muted_foreground))
-                                    .child(format!(" · {label}")),
-                            )
-                    }
+                    Some(label) => cell
+                        .flex()
+                        .items_center()
+                        .when(right, |cell| cell.justify_end())
+                        .child(
+                            div()
+                                .debug_selector(move || format!("fk-display-value-{row_ix}-{source_col}"))
+                                .flex_none()
+                                .max_w_full()
+                                .overflow_hidden()
+                                .when(!wrap, |value| value.whitespace_nowrap().text_ellipsis())
+                                .when(wrap, |value| value.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
+                                .when(is_null, |value| {
+                                    value.italic().text_color(gpui::rgb(theme.muted_foreground))
+                                })
+                                .child(text),
+                        )
+                        .child(
+                            div()
+                                .debug_selector(move || format!("fk-display-label-{row_ix}"))
+                                .min_w_0()
+                                .flex_shrink(1.0)
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_color(gpui::rgb(theme.muted_foreground))
+                                .child(format!(" · {label}")),
+                        ),
                     None => cell
                         .when(!wrap, |cell| cell.whitespace_nowrap().text_ellipsis())
                         .when(wrap, |cell| cell.line_clamp(bookie_gpui::theme::size::WRAP_LINES))
+                        .when(is_null, |cell| {
+                            cell.italic().text_color(gpui::rgb(theme.muted_foreground))
+                        })
                         .when(right, |cell| cell.text_right())
                         .child(text),
                 };
@@ -786,6 +792,9 @@ impl GridDelegate {
                 return Some(row.change.to_string());
             }
             let cell = row.cells.get(col_ix - 1)?;
+            if matches!(cell, Cell::Null) {
+                return Some("SQL NULL".into());
+            }
             return Some(crate::binary_mode::preview(
                 cell,
                 self.binary_modes.get(col_ix).copied().unwrap_or_default(),
@@ -795,7 +804,8 @@ impl GridDelegate {
         let index = self.map.source_row(row_ix)?;
         let source = self.source.as_ref()?;
         if let Some(stream) = source.streamed() {
-            return Some(self.stream_cell(stream, index, col_ix).0);
+            let (label, _, is_null) = self.stream_cell(stream, index, col_ix);
+            return Some(if is_null { "SQL NULL".into() } else { label });
         }
         let owned;
         let cells = match source.row_ref(index) {
@@ -806,6 +816,9 @@ impl GridDelegate {
             }
         };
         let cell = self.edits.get(&(index, col_ix)).or_else(|| cells.get(col_ix))?;
+        if matches!(cell, Cell::Null) {
+            return Some("SQL NULL".into());
+        }
         let value = crate::binary_mode::preview(
             cell,
             self.binary_modes.get(col_ix).copied().unwrap_or_default(),
@@ -841,13 +854,8 @@ impl GridDelegate {
         }
     }
 
-    fn stream_cell(
-        &self,
-        source: &bookie_gpui::streamed_source::StreamedSource,
-        row: u64,
-        column: usize,
-    ) -> (String, bool) {
-        let mut label = (String::new(), false);
+    fn stream_cell(&self, source: &bookie_gpui::streamed_source::StreamedSource, row: u64, column: usize) -> CellLabel {
+        let mut label = (String::new(), false, false);
         let available = source.visit_row_bounded(row, &mut |cells| {
             if let Some(cell) = cells.get(column) {
                 label.0 = crate::binary_mode::preview(
@@ -856,6 +864,7 @@ impl GridDelegate {
                     self.display,
                 );
                 label.1 = crate::right_aligned(self.numeric.get(column).copied().unwrap_or(false), cell);
+                label.2 = matches!(cell, Cell::Null);
             }
         });
         if !available && self.projection.source_index(0) == Some(column) {
@@ -871,7 +880,7 @@ impl GridDelegate {
             .collect()
     }
 
-    pub(crate) fn label_of(&mut self, row_ix: usize, col_ix: usize) -> (String, bool) {
+    pub(crate) fn label_of(&mut self, row_ix: usize, col_ix: usize) -> CellLabel {
         if let Some(stream) = self.source.as_ref().and_then(|source| source.streamed())
             && let Some(index) = self.map.source_row(row_ix)
         {
@@ -892,6 +901,7 @@ impl GridDelegate {
                         self.display,
                     ),
                     right,
+                    matches!(cell, Cell::Null),
                 )
             });
         }
@@ -1831,7 +1841,7 @@ fn labels(
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool)> {
+) -> Vec<CellLabel> {
     cells
         .iter()
         .enumerate()
@@ -1840,6 +1850,7 @@ fn labels(
             (
                 crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default(), display),
                 right,
+                matches!(cell, Cell::Null),
             )
         })
         .collect()
@@ -1852,7 +1863,7 @@ fn source_labels(
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool)> {
+) -> Vec<CellLabel> {
     match source.row_ref(index) {
         Some(cells) => labels_with_edits(cells, numeric, index, edits, binary_modes, display),
         None => labels_with_edits(&source.row(index), numeric, index, edits, binary_modes, display),
@@ -1866,7 +1877,7 @@ fn labels_with_edits(
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool)> {
+) -> Vec<CellLabel> {
     cells
         .iter()
         .enumerate()
@@ -1876,6 +1887,7 @@ fn labels_with_edits(
             (
                 crate::binary_mode::preview(cell, binary_modes.get(column).copied().unwrap_or_default(), display),
                 right,
+                matches!(cell, Cell::Null),
             )
         })
         .collect()
@@ -1887,11 +1899,11 @@ fn compare_labels(
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool)> {
+) -> Vec<CellLabel> {
     let Some(row) = diff.rows.get(row) else {
         return Vec::new();
     };
-    std::iter::once((row.change.to_string(), false))
+    std::iter::once((row.change.to_string(), false, false))
         .chain(labels(
             &row.cells,
             numeric.get(1..).unwrap_or(&[]),
@@ -2144,6 +2156,29 @@ mod tests {
     }
 
     #[test]
+    fn accessible_grid_labels_distinguish_sql_null_from_literal_null() {
+        let source: Source = Arc::new(BorrowedRowSource {
+            cells: vec![Cell::Null, Cell::Text("NULL".into())],
+            rows: 1,
+            row_copies: AtomicUsize::new(0),
+        });
+        let mut delegate = GridDelegate {
+            projection: ColumnProjection::new(2, &HashSet::new()),
+            source: Some(source),
+            map: RowMap {
+                count: 1,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+
+        assert_eq!(delegate.accessible_cell_label(0, 0).as_deref(), Some("SQL NULL"));
+        assert_eq!(delegate.accessible_cell_label(0, 1).as_deref(), Some("NULL"));
+        assert_eq!(delegate.label_of(0, 0), ("NULL".into(), false, true));
+        assert_eq!(delegate.label_of(0, 1), ("NULL".into(), false, false));
+    }
+
+    #[test]
     fn accessible_foreign_key_label_tracks_composite_key_edits() {
         let source: Source = Arc::new(BorrowedRowSource {
             cells: vec![Cell::Int(12), Cell::Int(7)],
@@ -2360,9 +2395,9 @@ mod tests {
             ..Default::default()
         };
         delegate.edits.insert((0, 511), Cell::Int(9));
-        assert_eq!(delegate.label_of(0, 0), ("7".into(), true));
-        assert_eq!(delegate.label_of(0, 511), ("9".into(), true));
-        assert_eq!(delegate.label_of(0, 512), (String::new(), false));
+        assert_eq!(delegate.label_of(0, 0), ("7".into(), true, false));
+        assert_eq!(delegate.label_of(0, 511), ("9".into(), true, false));
+        assert_eq!(delegate.label_of(0, 512), (String::new(), false, false));
         assert!(delegate.cached.is_none());
         assert_eq!(source.row_copies.load(Ordering::Relaxed), 0);
     }
@@ -2469,7 +2504,7 @@ mod tests {
             Default::default(),
         )
         .into_iter()
-        .map(|(_, right)| right)
+        .map(|(_, right, _)| right)
         .collect();
         assert_eq!(flags, vec![true, true, false]);
     }
