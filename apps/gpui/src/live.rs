@@ -1170,6 +1170,9 @@ impl LiveSession {
         let column_nullability = table_column_nullability(&result.columns, &table_columns);
         let mut columns: Vec<_> = result.columns.iter().map(column_meta).collect();
         for column in &mut columns {
+            if let Some(table_column) = table_columns.iter().find(|info| info.name == column.name) {
+                column.data_type.clone_from(&table_column.data_type);
+            }
             column.primary_key = key.contains(&column.name);
         }
         Ok(LiveTable {
