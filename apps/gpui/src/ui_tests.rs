@@ -3209,7 +3209,7 @@ fn a_quick_quit_saves_the_chosen_theme(cx: &mut TestAppContext) {
     let (view, cx) = open(&mut child);
     cx.update(|window, cx| view.update(cx, |view, cx| view.choose_theme("BookiE Dark", window, cx)));
     assert!(view.read_with(cx, |view, _| view.fonts.save.is_some()));
-    cx.cx.quit();
+    child.quit();
     assert_eq!(bookie_gpui::font_settings::load().theme, "BookiE Dark");
 }
 
