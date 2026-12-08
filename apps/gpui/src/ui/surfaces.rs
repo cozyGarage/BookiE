@@ -703,7 +703,7 @@ pub(crate) fn list_row(
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .text_color(rgb(theme.foreground))
         })
-        .when(!selected, |row| row.hover(move |style| style.bg(rgb(theme.muted))))
+        .when(!selected, |row| row.hover(move |style| style.bg(rgb(theme.active_row))))
 }
 
 pub(crate) fn shortcut(keys: Option<String>, theme: Theme) -> Option<Div> {
