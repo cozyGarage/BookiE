@@ -364,8 +364,8 @@ fn a_table_row_can_be_shown_vertically_and_counted_exactly(cx: &mut TestAppConte
             assert!(view.row_detail_open);
             let fields = view.row_detail_target("", false, cx).expect("selected row details");
             assert_eq!(fields.len(), 5);
-            assert_eq!(fields[0], (0, "id".into(), "1".into()));
-            assert_eq!(fields[1], (1, "customer".into(), "edited Ada".into()));
+            assert_eq!(fields[0], (0, "id".into(), "1".into(), false));
+            assert_eq!(fields[1], (1, "customer".into(), "edited Ada".into(), false));
             assert_eq!(
                 view.row_detail_target("edited", false, cx).expect("filtered row"),
                 [fields[1].clone()]
@@ -655,7 +655,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
             view.row_detail_target("", true, cx)
                 .expect("selected row")
                 .iter()
-                .all(|(column, _, _)| *column != 2)
+                .all(|(column, _, _, _)| *column != 2)
         );
     });
     view.update(cx, |view, cx| {
@@ -684,7 +684,7 @@ fn row_inspector_filter_and_hide_null_are_keyboard_accessible_and_follow_the_act
             view.row_detail_target("", false, cx)
                 .expect("selected row")
                 .iter()
-                .any(|(column, _, value)| *column == 2 && value == "FALSE")
+                .any(|(column, _, value, _)| *column == 2 && value == "FALSE")
         );
     });
 }
