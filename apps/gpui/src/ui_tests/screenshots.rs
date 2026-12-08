@@ -482,6 +482,7 @@ fn render(scene: &Scene, database: &Path, out: &Path, width: f32) {
 }
 
 #[test]
+#[cfg_attr(target_os = "macos", ignore = "headless AppKit tests require the main thread")]
 fn list_row_hover_is_distinct_from_keyboard_selection() {
     const WIDTH: f32 = 900.0;
     const HEIGHT: f32 = 800.0;
