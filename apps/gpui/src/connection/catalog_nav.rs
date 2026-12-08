@@ -638,8 +638,20 @@ impl GridView {
     }
 
     pub(crate) fn reload_after_save(&mut self, wanted: TableInfo, done: String, cx: &mut Context<Self>) {
-        let (Some(session), Some(pane)) = (self.live.clone(), self.table_pane_for(&wanted).cloned()) else {
+        let Some(session) = self.live.clone() else {
             self.save.busy = false;
+            let checks = std::mem::take(&mut self.save.checks);
+            if !checks.is_empty() {
+                self.status = format!(
+                    "Saved, but {} was closed before its rows could be read back to verify the save",
+                    table_label(&wanted)
+                );
+            }
+            return;
+        };
+        let Some(pane) = self.table_pane_for(&wanted).cloned() else {
+            self.save.busy = false;
+            self.request_table_sizes(cx);
             if !std::mem::take(&mut self.save.checks).is_empty() {
                 self.status = format!(
                     "Saved, but {} was closed before its rows could be read back to verify the save",
@@ -653,6 +665,15 @@ impl GridView {
         self.edits_changed();
         let checks = std::mem::take(&mut self.save.checks);
         let write = self.save.write.as_ref().map(|(_, session)| session.clone());
+        let refresh_duckdb = session.driver_id == "duckdb";
+        let origin = self
+            .search
+            .origin
+            .clone()
+            .or_else(|| session.saved.as_ref().map(|(id, _)| Origin::Saved(id.to_string())));
+        let prompter = Arc::new(bookie_app_services::ssh_prompt::ChannelSshPrompter::new(
+            self.host_key.tx.clone(),
+        ));
         let table_name = table_label(&wanted);
         let reloaded = wanted.clone();
         let sort = pane.read(cx).view.table_sort.clone();
@@ -662,14 +683,39 @@ impl GridView {
         self.table_load_owner = Some((wanted.clone(), self.status.clone()));
         let cancel = CancellationToken::new();
         self.loads.cancel = cancel.clone();
+        let current_session = session.clone();
         cx.spawn(async move |this, cx| {
-            let (loaded, checked) = cx
+            let (read_session, loaded, checked) = cx
                 .background_executor()
                 .spawn(async move {
+                    let read_session = if refresh_duckdb {
+                        origin
+                            .as_ref()
+                            .ok_or_else(|| "the connection origin is unavailable".to_string())
+                            .and_then(|origin| {
+                                LiveSession::open_controlled_with_prompter(origin, &cancel, Some(prompter))
+                            })
+                    } else {
+                        Ok(session)
+                    };
+                    let read_session = match read_session {
+                        Ok(session) => session,
+                        Err(error) => {
+                            let checked = (!checks.is_empty()).then(|| bookie_gpui::save_check::SaveCheck {
+                                unseen: checks.len(),
+                                ..Default::default()
+                            });
+                            return (
+                                None,
+                                Err(format!("could not reopen the database after saving: {error}")),
+                                checked,
+                            );
+                        }
+                    };
+                    let loaded = load(&read_session, &wanted, sort.as_ref(), &where_sql, &cancel);
                     let direct = write
                         .filter(|_| !checks.is_empty())
                         .map(|session| session.verify_saved_cells(&wanted, &checks));
-                    let loaded = load(&session, &wanted, sort.as_ref(), &where_sql, &cancel);
                     let checked = direct.or_else(|| {
                         (!checks.is_empty()).then(|| match &loaded {
                             Ok((_, source)) => bookie_gpui::save_check::verify(source.as_ref(), &checks),
@@ -679,11 +725,22 @@ impl GridView {
                             },
                         })
                     });
-                    (loaded, checked)
+                    (Some(read_session), loaded, checked)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.save.busy = false;
+                if this.is_current_session(&current_session) && this.loads.generation == generation {
+                    if let Some(read_session) = read_session {
+                        if !Arc::ptr_eq(&current_session, &read_session) {
+                            this.replace_live_session_after_save(read_session, cx);
+                        } else {
+                            this.request_table_sizes(cx);
+                        }
+                    } else {
+                        this.request_table_sizes(cx);
+                    }
+                }
                 let current_load = this.loads.generation == generation && this.is_open_table_pane(&pane);
                 if this.loads.generation == generation {
                     this.table_load_owner = None;
@@ -706,6 +763,20 @@ impl GridView {
             .ok();
         })
         .detach();
+    }
+
+    fn replace_live_session_after_save(&mut self, session: Arc<LiveSession>, cx: &mut Context<Self>) {
+        self.mcp.register(session.database_service());
+        self.catalog = Catalog {
+            connection: format!("{} · {}", session.driver_id, session.label),
+            database: session.database_label().into(),
+            tables: session.tables().as_ref().clone(),
+        };
+        self.live = Some(session);
+        self.connection_info = None;
+        self.sidebar.catalog.clear();
+        self.sidebar.fields.clear();
+        self.request_connection_info(cx);
     }
 
     fn finish_background_save_reload(
