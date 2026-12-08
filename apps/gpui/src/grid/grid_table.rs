@@ -179,7 +179,7 @@ pub struct GridDelegate {
     cell_style: (Vec<bool>, bool),
     source: Option<Source>,
     map: RowMap,
-    cached: Option<(usize, Vec<(String, bool, bool)>)>,
+    cached: Option<CachedCellLabels>,
     edits: Edits,
     editor: Option<(usize, usize, gpui::AnyView)>,
     pin_scope: Option<PinScope>,
@@ -188,6 +188,9 @@ pub struct GridDelegate {
     pin_counts: HashMap<PinScope, usize>,
     manual_widths: HashMap<WidthScope, HashMap<String, f32>>,
 }
+
+pub(crate) type CellLabel = (String, bool, bool);
+type CachedCellLabels = (usize, Vec<CellLabel>);
 
 type GridColumns = (Vec<(String, f32)>, Vec<bool>, Vec<(String, bool)>);
 
@@ -856,7 +859,7 @@ impl GridDelegate {
         source: &bookie_gpui::streamed_source::StreamedSource,
         row: u64,
         column: usize,
-    ) -> (String, bool, bool) {
+    ) -> CellLabel {
         let mut label = (String::new(), false, false);
         let available = source.visit_row_bounded(row, &mut |cells| {
             if let Some(cell) = cells.get(column) {
@@ -882,7 +885,7 @@ impl GridDelegate {
             .collect()
     }
 
-    pub(crate) fn label_of(&mut self, row_ix: usize, col_ix: usize) -> (String, bool, bool) {
+    pub(crate) fn label_of(&mut self, row_ix: usize, col_ix: usize) -> CellLabel {
         if let Some(stream) = self.source.as_ref().and_then(|source| source.streamed())
             && let Some(index) = self.map.source_row(row_ix)
         {
@@ -1843,7 +1846,7 @@ fn labels(
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool, bool)> {
+) -> Vec<CellLabel> {
     cells
         .iter()
         .enumerate()
@@ -1865,7 +1868,7 @@ fn source_labels(
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool, bool)> {
+) -> Vec<CellLabel> {
     match source.row_ref(index) {
         Some(cells) => labels_with_edits(cells, numeric, index, edits, binary_modes, display),
         None => labels_with_edits(&source.row(index), numeric, index, edits, binary_modes, display),
@@ -1879,7 +1882,7 @@ fn labels_with_edits(
     edits: &Edits,
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool, bool)> {
+) -> Vec<CellLabel> {
     cells
         .iter()
         .enumerate()
@@ -1901,7 +1904,7 @@ fn compare_labels(
     numeric: &[bool],
     binary_modes: &[crate::binary_mode::BinaryMode],
     display: bookie_app_services::value_display::DisplayPrefs,
-) -> Vec<(String, bool, bool)> {
+) -> Vec<CellLabel> {
     let Some(row) = diff.rows.get(row) else {
         return Vec::new();
     };
