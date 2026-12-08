@@ -90,6 +90,19 @@ fn rewrites_named_parameters_per_dialect() {
 }
 
 #[test]
+fn redis_colon_keys_are_not_named_parameters() {
+    for sql in [
+        "GET acceptance:string",
+        "GET 'acceptance:string'",
+        "GET \"acceptance:string\"",
+    ] {
+        let parsed = extract_named_parameters(sql, "redis");
+        assert!(parsed.is_empty(), "{sql}");
+        assert_eq!(parsed.sql, sql, "{sql}");
+    }
+}
+
+#[test]
 fn repeated_names_bind_once_per_occurrence() {
     let parsed = extract_named_parameters("SELECT :id, :id FROM t WHERE id = :id", "postgres");
     assert_eq!(parsed.sql, "SELECT $1, $2 FROM t WHERE id = $3");
