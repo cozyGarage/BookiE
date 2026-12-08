@@ -9,7 +9,12 @@ use bookie_app_services::statement_history::RecentStatement;
 use bookie_core::Environment;
 use bookie_gpui::live::{LiveTable, Origin};
 use bookie_gpui::shell::table_info;
-use gpui::{AppContext, Entity, HeadlessAppContext, px, size};
+use bookie_gpui::theme::size as ui_size;
+use gpui::{
+    AppContext, Context, Entity, HeadlessAppContext, IntoElement, ParentElement, Render, Styled, Window, div, point,
+    px, rgb, size,
+};
+use gpui_kit::test::TestWindowExt;
 use uuid::Uuid;
 
 use crate::GridView;
@@ -474,6 +479,80 @@ fn render(scene: &Scene, database: &Path, out: &Path, width: f32) {
     image
         .save(out.join(format!("{}.png", scene.name)))
         .expect("save the screenshot");
+}
+
+#[test]
+#[cfg_attr(target_os = "macos", ignore = "headless AppKit tests require the main thread")]
+fn list_row_hover_is_distinct_from_keyboard_selection() {
+    const WIDTH: f32 = 900.0;
+    const HEIGHT: f32 = 800.0;
+    let theme = crate::Theme::dark();
+    let platform = gpui_platform::current_platform(true);
+    let mut cx = HeadlessAppContext::with_platform(
+        platform.text_system(),
+        Arc::new(crate::assets::Assets),
+        gpui_platform::current_headless_renderer,
+    );
+    cx.allow_parking();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+    });
+
+    let window = cx
+        .open_window(size(px(WIDTH), px(HEIGHT)), move |window, cx| {
+            let view = cx.new(|_| PaletteRowProbe(theme));
+            cx.new(|cx| gpui_kit::base::Root::new(view, window, cx))
+        })
+        .expect("open the virtual window")
+        .into();
+    settle(&mut cx, window);
+
+    cx.update_window(window, |_, window, cx| {
+        window.simulate_mouse_move(point(px(ui_size::CONTROL_RADIUS), px(ui_size::SMALL_CONTROL * 1.5)), cx);
+        window.render_frame(cx);
+    })
+    .expect("hover the second row");
+    cx.run_until_parked();
+    let image = cx.capture_screenshot(window).expect("capture the GPUI frame");
+    let sample = |x: f32, y: f32| {
+        let x = (x / WIDTH * image.width() as f32).round() as u32;
+        let y = (y / HEIGHT * image.height() as f32).round() as u32;
+        let pixel = image.get_pixel(x, y).0;
+        [pixel[0], pixel[1], pixel[2]]
+    };
+    let color = |value: u32| [(value >> 16) as u8, (value >> 8) as u8, value as u8];
+
+    assert_eq!(
+        sample(ui_size::CONTROL_RADIUS, ui_size::SMALL_CONTROL / 2.0),
+        color(theme.accent),
+        "keyboard selection remains visible"
+    );
+    assert_eq!(
+        sample(ui_size::CONTROL_RADIUS, ui_size::SMALL_CONTROL * 1.5),
+        color(theme.active_row),
+        "the command row under the pointer has a visible hover fill"
+    );
+}
+
+struct PaletteRowProbe(crate::Theme);
+
+impl Render for PaletteRowProbe {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.0;
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(theme.popover))
+            .child(
+                crate::surfaces::list_row("palette-command-row-0", "Keyboard selection", true, theme)
+                    .h(px(ui_size::SMALL_CONTROL)),
+            )
+            .child(
+                crate::surfaces::list_row("palette-command-row-1", "Pointer hover", false, theme)
+                    .h(px(ui_size::SMALL_CONTROL)),
+            )
+    }
 }
 
 #[test]

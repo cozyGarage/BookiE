@@ -140,7 +140,7 @@ jobs:
         run: |
           bash scripts/install-gpui-ci-deps.sh
           sudo apt-get install -y --no-install-recommends \
-            libkrb5-dev xvfb xauth python3-xlib mesa-vulkan-drivers gnome-keyring
+            libkrb5-dev xvfb xauth python3-xlib gnome-keyring
       - name: Check release toolchain floor
         run: |
           glibc="$(getconf GNU_LIBC_VERSION | awk '{print $2}')"

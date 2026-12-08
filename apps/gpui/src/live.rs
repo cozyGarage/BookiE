@@ -113,6 +113,7 @@ pub struct LiveSession {
     metadata_epoch: AtomicU64,
     inventory_epoch: AtomicU64,
     pub driver_id: String,
+    pub reopen_read_session_after_write: bool,
     pub label: String,
     tables: std::sync::Mutex<Arc<Vec<TableInfo>>>,
     catalog_truncated: std::sync::atomic::AtomicBool,
@@ -263,6 +264,7 @@ impl LiveSession {
         let writable = saved.as_ref().filter(|_| writable).map(|(id, _)| *id);
         Ok(Arc::new(LiveSession {
             driver_id: opened.driver_id.clone(),
+            reopen_read_session_after_write: opened.reopen_read_session_after_write,
             runtime,
             sessions,
             session_id: opened.session_id,
@@ -289,6 +291,7 @@ impl LiveSession {
     ) -> Arc<LiveSession> {
         Arc::new(LiveSession {
             driver_id: opened.driver_id,
+            reopen_read_session_after_write: opened.reopen_read_session_after_write,
             runtime: Arc::new(runtime),
             sessions,
             session_id: opened.session_id,
@@ -342,9 +345,13 @@ impl LiveSession {
 
     pub fn with_driver_id(self: &Arc<Self>, driver_id: &str) -> Arc<Self> {
         let registry = Arc::new(drivers_registry::default_registry());
-        let single_result_set = registry
-            .get(driver_id)
+        let driver = registry.get(driver_id);
+        let single_result_set = driver
+            .as_ref()
             .is_some_and(|driver| driver.returns_at_most_one_result_set());
+        let reopen_read_session_after_write = driver
+            .as_ref()
+            .is_some_and(|driver| driver.capabilities().reopen_read_session_after_write);
         let sessions = ReadSessionStore::new(
             registry,
             Arc::new(bookie_app_services::database_service::DatabaseService::new()),
@@ -358,6 +365,7 @@ impl LiveSession {
             inventory_epoch: AtomicU64::new(0),
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
+            reopen_read_session_after_write,
             label: self.label.clone(),
             tables: std::sync::Mutex::new(self.tables()),
             catalog_truncated: std::sync::atomic::AtomicBool::new(self.catalog_truncated()),
