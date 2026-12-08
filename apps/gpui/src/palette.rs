@@ -558,6 +558,35 @@ mod tests {
     }
 
     #[test]
+    fn exact_matches_rank_before_weak_matches_in_earlier_groups() {
+        let list = [
+            Action {
+                id: "filter",
+                label: "Filter this table or result by column conditions…".into(),
+                enabled: true,
+            },
+            Action {
+                id: "sort-by",
+                label: "Sort this table or result by several columns…".into(),
+                enabled: true,
+            },
+            Action {
+                id: "server-variables",
+                label: "Show server variables and configuration".into(),
+                enabled: true,
+            },
+            Action {
+                id: "about",
+                label: "About BookiE".into(),
+                enabled: true,
+            },
+        ];
+
+        let found = matches("About", &list, &[]);
+        assert_eq!(ids(found, &list).first(), Some(&"about"));
+    }
+
+    #[test]
     fn commands_group_by_the_object_they_act_on() {
         assert_eq!(group("add-column"), "Table");
         assert_eq!(group("save-changes"), "Table");
