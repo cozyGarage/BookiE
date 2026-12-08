@@ -331,6 +331,7 @@ impl GridView {
         let hidden = self.table(cx).read(cx).delegate().hidden_column_count();
         div()
             .flex()
+            .flex_wrap()
             .flex_1()
             .min_w_0()
             .debug_selector(|| "grid-actions".into())
@@ -364,6 +365,7 @@ impl GridView {
     fn grid_control_strip(&self, theme: Theme, cx: &mut Context<Self>) -> Stateful<Div> {
         div()
             .id("grid-controls")
+            .debug_selector(|| "grid-controls".into())
             .flex()
             .min_w_0()
             .items_center()
