@@ -394,12 +394,24 @@ pub fn matches(query: &str, actions: &[Action], recent: &[&'static str]) -> Vec<
         scored.into_iter().map(|(order, _)| order).collect()
     };
 
-    let grouped = GROUPS.into_iter().flat_map(|group_name| {
-        matched
-            .iter()
-            .copied()
-            .filter(move |index| group(actions[*index].id) == group_name)
-    });
+    let mut groups: Vec<_> = GROUPS
+        .into_iter()
+        .filter_map(|group_name| {
+            let indices: Vec<_> = matched
+                .iter()
+                .copied()
+                .filter(|index| group(actions[*index].id) == group_name)
+                .collect();
+            let best_score = indices
+                .first()
+                .map_or(0, |index| fuzzy_score(query, &actions[*index].label));
+            (!indices.is_empty()).then_some((best_score, indices))
+        })
+        .collect();
+    if !query.trim().is_empty() {
+        groups.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    }
+    let grouped = groups.into_iter().flat_map(|(_, indices)| indices);
     first.iter().copied().chain(grouped).collect()
 }
 
@@ -555,6 +567,35 @@ mod tests {
     fn a_prefix_and_consecutive_letters_rank_higher() {
         assert!(fuzzy_score("filter", "Filter rows") > fuzzy_score("filter", "Clear filter now"));
         assert_eq!(fuzzy_score("abc", "xyz"), 0);
+    }
+
+    #[test]
+    fn prefix_matches_rank_before_weak_matches_in_earlier_groups() {
+        let list = [
+            Action {
+                id: "filter",
+                label: "Filter this table or result by column conditions…".into(),
+                enabled: true,
+            },
+            Action {
+                id: "sort-by",
+                label: "Sort this table or result by several columns…".into(),
+                enabled: true,
+            },
+            Action {
+                id: "server-variables",
+                label: "Show server variables and configuration".into(),
+                enabled: true,
+            },
+            Action {
+                id: "about",
+                label: "About BookiE".into(),
+                enabled: true,
+            },
+        ];
+
+        let found = matches("About", &list, &[]);
+        assert_eq!(ids(found, &list).first(), Some(&"about"));
     }
 
     #[test]

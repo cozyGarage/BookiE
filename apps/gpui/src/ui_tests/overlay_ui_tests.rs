@@ -51,9 +51,10 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
     cx.run_until_parked();
     cx.update(|window, cx| window.render_frame(cx));
 
-    let groups = view.read_with(cx, |view, cx| {
+    let (groups, group_scores) = view.read_with(cx, |view, cx| {
         let actions = view.palette_actions(cx);
-        view.palette_shown(cx)
+        let shown = view.palette_shown(cx);
+        let groups: Vec<_> = shown
             .iter()
             .map(|index| bookie_gpui::palette::group(actions[*index].id))
             .fold(Vec::new(), |mut groups, group| {
@@ -61,13 +62,27 @@ fn command_palette_filters_group_headings_and_keyboard_skips_them(cx: &mut TestA
                     groups.push(group);
                 }
                 groups
+            });
+        let scores = groups
+            .iter()
+            .map(|group_name| {
+                shown
+                    .iter()
+                    .filter_map(|index| {
+                        let action = &actions[*index];
+                        (bookie_gpui::palette::group(action.id) == *group_name)
+                            .then(|| bookie_gpui::palette::fuzzy_score("new", &action.label))
+                    })
+                    .max()
+                    .unwrap_or(0)
             })
+            .collect::<Vec<_>>();
+        (groups, scores)
     });
-    let expected_groups: Vec<_> = bookie_gpui::palette::GROUPS
-        .into_iter()
-        .filter(|group| groups.contains(group))
-        .collect();
-    assert_eq!(groups, expected_groups);
+    assert!(
+        group_scores.windows(2).all(|pair| pair[0] >= pair[1]),
+        "groups follow their best match scores: {group_scores:?}"
+    );
     assert!(groups.contains(&"Query"));
     assert!(groups.contains(&"Connection"));
     assert!(groups.len() < bookie_gpui::palette::GROUPS.len());

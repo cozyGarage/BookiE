@@ -8,14 +8,14 @@ use crate::surfaces::{ButtonKind, button, unavailable_button};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SettingsPage {
-    Appearance,
+    Appearance = 0,
     #[cfg(test)]
-    Data,
+    Data = 1,
     #[cfg(test)]
-    Fonts,
-    Keyboard,
+    Fonts = 2,
+    Keyboard = 3,
     #[cfg(test)]
-    Mcp,
+    Mcp = 4,
 }
 
 const MODIFIER_KEYS: [&str; 6] = ["shift", "control", "alt", "platform", "function", "capslock"];
