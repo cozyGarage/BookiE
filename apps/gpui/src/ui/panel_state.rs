@@ -46,6 +46,10 @@ impl PanelState {
     }
 }
 
+pub(crate) fn save_revision_is_current(generation: &std::sync::atomic::AtomicU64, revision: u64) -> bool {
+    generation.load(std::sync::atomic::Ordering::SeqCst) == revision
+}
+
 pub(crate) fn save_if_current<T>(
     lock: &std::sync::Mutex<()>,
     generation: &std::sync::atomic::AtomicU64,
@@ -53,7 +57,7 @@ pub(crate) fn save_if_current<T>(
     save: impl FnOnce() -> std::io::Result<T>,
 ) -> std::io::Result<Option<T>> {
     let _guard = lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if generation.load(std::sync::atomic::Ordering::SeqCst) != revision {
+    if !save_revision_is_current(generation, revision) {
         return Ok(None);
     }
     save().map(Some)
@@ -189,8 +193,15 @@ impl RunTabs {
 
 #[cfg(test)]
 mod font_save_order_tests {
-    use super::save_if_current;
+    use super::{save_if_current, save_revision_is_current};
     use std::sync::{Mutex, atomic::AtomicU64};
+
+    #[test]
+    fn stale_save_completion_is_not_current() {
+        let generation = AtomicU64::new(2);
+        assert!(!save_revision_is_current(&generation, 1));
+        assert!(save_revision_is_current(&generation, 2));
+    }
 
     #[test]
     fn stale_save_does_not_overwrite_newer_settings() {

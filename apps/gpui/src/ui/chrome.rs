@@ -1333,6 +1333,9 @@ impl GridView {
                 })
                 .await;
             this.update(cx, |this, cx| {
+                if !crate::ui::panel_state::save_revision_is_current(&this.fonts.save_generation, revision) {
+                    return;
+                }
                 if let Err(error) = saved {
                     this.report_failure("save font settings", &error.to_string());
                     cx.notify();
