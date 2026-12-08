@@ -1312,12 +1312,25 @@ impl GridView {
                 input.update(cx, |input, cx| input.set_content_quiet(value, cx));
             }
         }
+        self.save_font_settings(cx);
+        crate::ui_theme::apply_editor_size(self.fonts.settings.editor_size, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn save_font_settings(&mut self, cx: &mut Context<Self>) {
         let settings = self.fonts.settings.clone();
+        let generation = self.fonts.save_generation.clone();
+        let revision = generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let lock = self.fonts.save_lock.clone();
         self.fonts.save = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(FONT_SAVE_DELAY).await;
             let saved = cx
                 .background_executor()
-                .spawn(async move { font_settings::save(&settings) })
+                .spawn(async move {
+                    crate::ui::panel_state::save_if_current(&lock, &generation, revision, || {
+                        font_settings::save(&settings)
+                    })
+                })
                 .await;
             this.update(cx, |this, cx| {
                 if let Err(error) = saved {
@@ -1328,8 +1341,6 @@ impl GridView {
             })
             .ok();
         }));
-        crate::ui_theme::apply_editor_size(self.fonts.settings.editor_size, cx);
-        cx.notify();
     }
 
     pub fn home_page(&self, theme: Theme, cx: &mut Context<Self>) -> Div {

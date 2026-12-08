@@ -3189,6 +3189,64 @@ fn home_frames_skip_grid_sync_until_a_grid_tab_returns(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_pending_theme_save_blocks_window_close_until_it_finishes(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.choose_theme("BookiE Dark", window, cx)));
+    view.read_with(cx, |view, _| {
+        assert_eq!(
+            view.close_blocker(),
+            Some("Settings are saving; wait for them to finish before closing the window")
+        );
+    });
+    cx.executor().advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| assert_eq!(view.close_blocker(), None));
+}
+
+#[gpui::test]
+fn a_quick_quit_saves_the_chosen_theme(cx: &mut TestAppContext) {
+    let mut child = cx.new_app();
+    let (view, cx) = open(&mut child);
+    cx.update(|window, cx| view.update(cx, |view, cx| view.choose_theme("BookiE Dark", window, cx)));
+    assert!(view.read_with(cx, |view, _| view.fonts.save.is_some()));
+    child.quit();
+    assert_eq!(bookie_gpui::font_settings::load().theme, "BookiE Dark");
+}
+
+#[gpui::test]
+fn a_pending_theme_save_prevents_starting_another_process(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.choose_theme("BookiE Dark", window, cx);
+            view.open_new_window(cx);
+        })
+    });
+    view.read_with(cx, |view, _| {
+        assert_eq!(view.status, "Settings are saving; wait before opening a new window");
+    });
+}
+
+#[gpui::test]
+fn discard_confirmation_keeps_window_open_while_settings_are_saving(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.close_confirm = true;
+            view.choose_theme("BookiE Dark", window, cx);
+            view.discard_and_close(window, cx);
+        });
+    });
+    view.read_with(cx, |view, _| {
+        assert!(view.close_confirm);
+        assert_eq!(
+            view.status,
+            "Settings are saving; wait for them to finish before closing the window"
+        );
+    });
+}
+
+#[gpui::test]
 fn font_edits_save_once_after_typing_pauses(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.update(|_, cx| {

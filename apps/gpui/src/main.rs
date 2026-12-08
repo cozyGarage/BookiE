@@ -600,7 +600,9 @@ impl GridView {
     }
 
     fn close_blocker(&self) -> Option<&'static str> {
-        if self.transaction_open() {
+        if self.fonts.save.is_some() {
+            Some("Settings are saving; wait for them to finish before closing the window")
+        } else if self.transaction_open() {
             Some("Commit or roll back the transaction before closing the window")
         } else if self.save.busy {
             Some("A save is running; wait for it to finish before closing the window")
@@ -700,6 +702,28 @@ impl GridView {
         Self::guard_transaction_close(window, cx);
         cx.observe_self(|view, cx| view.queue_workspace_save(cx)).detach();
         cx.on_app_quit(|view, cx| view.finish_workspace_saves(cx)).detach();
+        cx.on_app_quit(|view, cx| {
+            let pending = view.fonts.save.take().map(|task| {
+                drop(task);
+                let settings = view.fonts.settings.clone();
+                let generation = view.fonts.save_generation.clone();
+                let revision = generation.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                let lock = view.fonts.save_lock.clone();
+                cx.background_executor().spawn(async move {
+                    if let Err(error) =
+                        panel_state::save_if_current(&lock, &generation, revision, || font_settings::save(&settings))
+                    {
+                        tracing::warn!(%error, "could not save settings on quit");
+                    }
+                })
+            });
+            async move {
+                if let Some(task) = pending {
+                    task.await;
+                }
+            }
+        })
+        .detach();
         if !cfg!(test) {
             Self::persist_window_geometry(window, cx);
         }

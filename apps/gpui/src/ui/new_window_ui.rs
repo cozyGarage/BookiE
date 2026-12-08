@@ -41,6 +41,11 @@ impl GridView {
     }
 
     pub(crate) fn disconnect(&mut self, cx: &mut Context<Self>) {
+        if self.fonts.save.is_some() {
+            self.status = "Settings are saving; wait before disconnecting".into();
+            cx.notify();
+            return;
+        }
         if self.transaction_open() {
             self.status = "Commit or roll back the transaction before disconnecting".into();
             cx.notify();
@@ -69,6 +74,11 @@ impl GridView {
     }
 
     pub(crate) fn open_new_window(&mut self, cx: &mut Context<Self>) {
+        if self.fonts.save.is_some() {
+            self.status = "Settings are saving; wait before opening a new window".into();
+            cx.notify();
+            return;
+        }
         self.status = match std::env::current_exe().and_then(|executable| new_window_command(&executable).spawn()) {
             Ok(_) => "Opened a new window".into(),
             Err(error) => format!("Could not open a new window: {error}"),
