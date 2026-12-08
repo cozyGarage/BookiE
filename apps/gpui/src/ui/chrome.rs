@@ -733,8 +733,13 @@ impl GridView {
             }
             _ => false,
         };
-        if showing_grid && (self.detail_open || self.row_detail_open || self.fk_peek.is_some()) {
-            let room = window_width - size::DETAIL_SIDEBAR_MIN_WIDTH - size::GRID_PREFERRED_MIN_WIDTH;
+        if showing_grid {
+            let grid_min = size::GRID_PREFERRED_MIN_WIDTH;
+            let room = if self.detail_open || self.row_detail_open || self.fk_peek.is_some() {
+                window_width - size::DETAIL_SIDEBAR_MIN_WIDTH - grid_min
+            } else {
+                window_width - grid_min
+            };
             return if room < size::CONNECTION_SIDEBAR_MIN_WIDTH {
                 0.0
             } else {
