@@ -77,6 +77,10 @@ impl DatabaseDriver for DuckdbDriver {
         true
     }
 
+    fn reopen_read_session_after_write(&self) -> bool {
+        true
+    }
+
     fn ddl_is_transactional(&self) -> bool {
         true
     }
