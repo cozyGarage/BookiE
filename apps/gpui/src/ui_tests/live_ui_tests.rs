@@ -3783,6 +3783,68 @@ fn narrow_grid_toolbar_keeps_actions_inside_window(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn grid_toolbar_wraps_and_keeps_find_usable_with_sidebar_and_details(cx: &mut TestAppContext) {
+    let fixture = orders();
+    let (view, cx) = crate::write::save_ui_tests::saving_view(cx, &fixture);
+    view.update(cx, |view, cx| {
+        view.tabs.open_table(&view.grid_table().clone());
+        view.sidebar.open = true;
+        view.sidebar.width = 480.0;
+        view.update_grid(cx, |grid| {
+            grid.cell_cursor = Some(bookie_results::grid_cursor::Cursor { row: 0, column: 0 })
+        });
+        cx.notify();
+    });
+    for (width, row_detail, sidebar_visible) in [(620.0, false, true), (760.0, true, false), (900.0, true, true)] {
+        cx.simulate_resize(gpui::size(gpui::px(width), gpui::px(800.0)));
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            view.sidebar.open = true;
+            view.detail_open = false;
+            view.row_detail_open = row_detail;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.render_frame(cx));
+        view.read_with(cx, |view, cx| assert_eq!(view.sidebar_visible(cx), sidebar_visible));
+        let grid = cx.debug_bounds("grid-table-viewport").expect("live grid");
+        let toolbar = cx.debug_bounds("grid-controls").expect("grid toolbar");
+        let actions = cx.debug_bounds("grid-actions").expect("grid actions");
+        let find = cx.debug_bounds("grid-find-field").expect("loaded-row search");
+        if width == 620.0 {
+            assert!(grid.size.width >= gpui::px(bookie_gpui::theme::size::GRID_PREFERRED_MIN_WIDTH - 24.0));
+        }
+        for id in [
+            "find-prev",
+            "find-next",
+            "grid-filter-menu",
+            "Classic",
+            "Draft",
+            "Row",
+            "grid-more",
+        ] {
+            let control = cx.debug_bounds(id).unwrap_or_else(|| panic!("{id} at {width}px"));
+            assert!(
+                control.origin.x >= toolbar.origin.x
+                    && control.origin.x + control.size.width <= toolbar.origin.x + toolbar.size.width,
+                "{id} clips outside the grid toolbar at {width}px: {control:?} {toolbar:?} {actions:?}"
+            );
+        }
+        if row_detail {
+            assert!(cx.debug_bounds("row-detail").is_some(), "row details at {width}px");
+            assert!(
+                find.size.width >= gpui::px(160.0),
+                "loaded-row search is cramped at {width}px: {find:?}"
+            );
+        }
+        assert!(
+            toolbar.origin.x + toolbar.size.width <= gpui::px(width),
+            "grid toolbar clips outside the window at {width}px: {toolbar:?}"
+        );
+    }
+}
+
+#[gpui::test]
 fn compact_grid_menu_preserves_grid_commands(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.read_with(cx, |view, cx| {
