@@ -3203,22 +3203,10 @@ fn a_pending_theme_save_blocks_window_close_until_it_finishes(cx: &mut TestAppCo
     view.read_with(cx, |view, _| assert_eq!(view.close_blocker(), None));
 }
 
-#[test]
-fn a_quick_quit_saves_the_chosen_theme_in_an_isolated_process() {
-    let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "ui_tests::quick_quit_theme_save_child", "--nocapture"])
-        .env("BOOKIE_QUICK_QUIT_THEME_CHILD", "1")
-        .status()
-        .unwrap();
-    assert!(status.success(), "the quit scenario failed: {status}");
-}
-
 #[gpui::test]
-fn quick_quit_theme_save_child(cx: &mut TestAppContext) {
-    if std::env::var_os("BOOKIE_QUICK_QUIT_THEME_CHILD").is_none() {
-        return;
-    }
-    let (view, cx) = open(cx);
+fn a_quick_quit_saves_the_chosen_theme(cx: &mut TestAppContext) {
+    let mut child = cx.new_app();
+    let (view, cx) = open(&mut child);
     cx.update(|window, cx| view.update(cx, |view, cx| view.choose_theme("BookiE Dark", window, cx)));
     assert!(view.read_with(cx, |view, _| view.fonts.save.is_some()));
     cx.cx.quit();
