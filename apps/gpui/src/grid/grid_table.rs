@@ -854,12 +854,7 @@ impl GridDelegate {
         }
     }
 
-    fn stream_cell(
-        &self,
-        source: &bookie_gpui::streamed_source::StreamedSource,
-        row: u64,
-        column: usize,
-    ) -> CellLabel {
+    fn stream_cell(&self, source: &bookie_gpui::streamed_source::StreamedSource, row: u64, column: usize) -> CellLabel {
         let mut label = (String::new(), false, false);
         let available = source.visit_row_bounded(row, &mut |cells| {
             if let Some(cell) = cells.get(column) {
