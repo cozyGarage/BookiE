@@ -7,10 +7,14 @@ use crate::ui_theme::ThemeExt;
 use gpui::{
     App, Bounds, ClipboardItem, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler,
     EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding, LayoutId, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString, Style, TextRun, UTF16Selection,
-    UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, rgb, size,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Role, ShapedLine, SharedString, StatefulInteractiveElement,
+    Style, TextRun, UTF16Selection, UnderlineStyle, Window, actions, div, fill, point, prelude::*, px, relative, rgb,
+    size,
 };
 use unicode_segmentation::*;
+
+#[cfg(test)]
+use gpui_kit::TestSupportExt;
 
 fn single_line_text(text: &str) -> Cow<'_, str> {
     if text.contains('\n') {
@@ -64,6 +68,7 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
     placeholder: SharedString,
+    accessibility_label: Option<SharedString>,
     text_align: gpui::TextAlign,
     selected_range: Range<usize>,
     selection_reversed: bool,
@@ -170,6 +175,7 @@ impl TextInput {
             focus_handle: cx.focus_handle().tab_stop(true),
             content: "".into(),
             placeholder: placeholder.to_string().into(),
+            accessibility_label: None,
             text_align: gpui::TextAlign::Left,
             selected_range: 0..0,
             selection_reversed: false,
@@ -190,6 +196,19 @@ impl TextInput {
     pub fn masked(mut self) -> Self {
         self.masked = true;
         self
+    }
+
+    pub fn accessibility_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    pub fn set_accessibility_label(&mut self, label: &str, cx: &mut Context<Self>) {
+        if self.accessibility_label.as_deref() == Some(label) {
+            return;
+        }
+        self.accessibility_label = Some(label.into());
+        cx.notify();
     }
 
     fn shown(&self) -> SharedString {
@@ -860,7 +879,22 @@ impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = bookie_gpui::theme::Theme::current(cx);
         let focused = self.focus_handle.is_focused(window);
-        div()
+        let label = self
+            .accessibility_label
+            .clone()
+            .unwrap_or_else(|| self.placeholder.clone());
+        let root = div()
+            .id(("text-input", cx.entity().entity_id()))
+            .role(if self.masked {
+                Role::PasswordInput
+            } else {
+                Role::TextInput
+            })
+            .when(!label.is_empty(), |root| root.aria_label(label))
+            .when(!self.placeholder.is_empty(), |root| {
+                root.aria_placeholder(self.placeholder.clone())
+            })
+            .when(!self.masked, |root| root.aria_value(self.content.clone()))
             .flex()
             .key_context("TextInput")
             .track_focus(&self.focus_handle(cx))
@@ -918,7 +952,10 @@ impl Render for TextInput {
                     frame.h(px(size::FORM_CONTROL)).p(px(size::XS))
                 };
                 frame.child(TextElement { input: cx.entity() })
-            })
+            });
+        #[cfg(test)]
+        let root = root.test_support();
+        root
     }
 }
 
@@ -1197,6 +1234,14 @@ mod editing_tests {
         }
     }
 
+    struct TwoInputs(Entity<TextInput>, Entity<TextInput>);
+
+    impl Render for TwoInputs {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().child(self.0.clone()).child(self.1.clone())
+        }
+    }
+
     fn host(cx: &mut TestAppContext, masked: bool) -> (Entity<TextInput>, &mut VisualTestContext) {
         cx.update(bind_keys);
         let (host, cx) = cx.add_window_view(|_, cx| {
@@ -1209,6 +1254,17 @@ mod editing_tests {
         cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
         cx.run_until_parked();
         (input, cx)
+    }
+
+    fn two_inputs(cx: &mut TestAppContext) -> ((Entity<TextInput>, Entity<TextInput>), &mut VisualTestContext) {
+        let (host, cx) = cx.add_window_view(|_, cx| {
+            TwoInputs(
+                cx.new(|cx| TextInput::new("Search value", cx)),
+                cx.new(|cx| TextInput::new("Password", cx).masked()),
+            )
+        });
+        let inputs = host.read_with(cx, |host, _| (host.0.clone(), host.1.clone()));
+        (inputs, cx)
     }
 
     fn by_word(keys: &str) -> String {
@@ -1291,6 +1347,58 @@ mod editing_tests {
         input.read_with(cx, |input, _| assert!(input.undo.is_empty()));
         cx.simulate_keystrokes(&by_word("left"));
         input.read_with(cx, |input, _| assert_eq!(input.selected_range, 0..0));
+    }
+
+    #[gpui::test]
+    fn text_input_accessibility_names_fields_and_redacts_masked_values(cx: &mut TestAppContext) {
+        use gpui_kit::test::{TestQueryExt, TestWindowExt};
+
+        let ((search, password), cx) = two_inputs(cx);
+        search.update(cx, |input, cx| input.set_content("customer query", cx));
+        password.update(cx, |input, cx| input.set_content("sensitive value", cx));
+        cx.update(|window, cx| window.render_frame(cx));
+
+        let (search_node, password_node) =
+            cx.update(|window, _| (window.find_by_label("Search value"), window.find_by_label("Password")));
+        assert_eq!(search_node.role(), Some(Role::TextInput));
+        assert_eq!(search_node.label(), Some("Search value"));
+        assert_eq!(search_node.placeholder(), Some("Search value"));
+        assert_eq!(search_node.value(), Some("customer query"));
+
+        assert_eq!(password_node.role(), Some(Role::PasswordInput));
+        assert_eq!(password_node.label(), Some("Password"));
+        assert_eq!(
+            password_node.value(),
+            None,
+            "masked contents must stay out of accessibility output"
+        );
+    }
+
+    #[gpui::test]
+    fn text_input_can_name_an_empty_placeholder(cx: &mut TestAppContext) {
+        use gpui_kit::test::{TestQueryExt, TestWindowExt};
+
+        cx.update(bind_keys);
+        let (host, cx) = cx
+            .add_window_view(|_, cx| Host(cx.new(|cx| TextInput::new("", cx).accessibility_label("Edit cell value"))));
+        cx.update(|window, cx| window.render_frame(cx));
+
+        let input = host.read_with(cx, |host, _| host.0.clone());
+        let node = cx.update(|window, _| window.find_by_label("Edit cell value"));
+        assert_eq!(node.role(), Some(Role::TextInput));
+        assert_eq!(node.label(), Some("Edit cell value"));
+        assert_eq!(node.placeholder(), None);
+        assert_eq!(node.value(), Some(""));
+        input.read_with(cx, |input, _| assert_eq!(input.content(), ""));
+
+        input.update(cx, |input, cx| {
+            input.set_placeholder("Table name", cx);
+            input.set_accessibility_label("Create table", cx);
+        });
+        cx.update(|window, cx| window.render_frame(cx));
+        let node = cx.update(|window, _| window.find_by_label("Create table"));
+        assert_eq!(node.label(), Some("Create table"));
+        assert_eq!(node.placeholder(), Some("Table name"));
     }
 
     #[gpui::test]

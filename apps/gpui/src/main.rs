@@ -365,7 +365,7 @@ impl GridView {
     }
 
     fn init_query_inputs(window: &mut Window, cx: &mut Context<Self>) -> QueryInputs {
-        let editor = cx.new(|cx| TextInput::new("", cx).compact());
+        let editor = cx.new(|cx| TextInput::new("", cx).compact().accessibility_label("Edit cell value"));
         cx.subscribe_in(&editor, window, |this, _, event: &InputEvent, window, cx| {
             this.on_editor_event(event, window, cx);
         })
@@ -651,7 +651,11 @@ impl GridView {
     }
 
     fn init_font_inputs(saved: &font_settings::FontSettings, cx: &mut Context<Self>) -> [Entity<TextInput>; 4] {
-        let inputs = std::array::from_fn(|_| cx.new(|cx| TextInput::new("", cx)));
+        let labels = ["UI font", "Editor font", "Messages font", "Result grid font"];
+        let inputs = std::array::from_fn(|index| {
+            let label = labels[index];
+            cx.new(|cx| TextInput::new("", cx).accessibility_label(label))
+        });
         for (index, (input, value)) in inputs
             .iter()
             .zip([
