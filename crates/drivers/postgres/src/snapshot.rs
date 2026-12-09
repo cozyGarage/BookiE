@@ -1279,6 +1279,19 @@ mod tests {
     }
 
     #[test]
+    fn identity_lookup_preserves_server_confirmed_idle_timeout_rollback() {
+        let error = DriverError::TransactionRolledBackByServer {
+            reason: "25P03: idle-in-transaction timeout".into(),
+        };
+
+        assert!(matches!(
+            snapshot_identity_error(error),
+            DriverError::TransactionRolledBackByServer { reason }
+                if reason == "25P03: idle-in-transaction timeout"
+        ));
+    }
+
+    #[test]
     fn recovery_identity_keeps_the_original_target_database_name() {
         let identity = snapshot_identity("cluster-1".into(), "orders");
 
