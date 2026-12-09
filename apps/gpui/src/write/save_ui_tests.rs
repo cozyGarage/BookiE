@@ -24,6 +24,8 @@ fn press_key(cx: &mut gpui::VisualTestContext, key: &str) {
 mod blob_text_save_tests;
 #[path = "paste_literal_save_tests.rs"]
 mod paste_literal_save_tests;
+#[path = "structure_reuse_name_tests.rs"]
+mod structure_reuse_name_tests;
 
 struct TestDirectory(std::path::PathBuf);
 
