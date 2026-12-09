@@ -80,7 +80,9 @@ impl GridView {
                     .child(self.query_file_menu(theme, compact, cx))
             })
             .child(div().flex_1().min_w_0())
-            .when(compact && !self.palette.open, |toolbar| toolbar.child(self.query_context_menu(theme, cx)))
+            .when(compact && !self.palette.open, |toolbar| {
+                toolbar.child(self.query_context_menu(theme, cx))
+            })
             .when(!compact, |toolbar| {
                 toolbar
                     .child(self.query_connection_chip(theme, cx))

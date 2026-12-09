@@ -204,6 +204,17 @@ fn opening_the_palette_closes_an_open_query_file_dropdown(cx: &mut TestAppContex
     view.read_with(cx, |view, _| assert!(view.palette.open));
     cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_none()));
     assert!(cx.debug_bounds("palette-surface").is_some());
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| assert!(!view.palette.open));
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_none()));
+
+    let trigger = cx.debug_bounds("query-file-menu").expect("query File menu is visible");
+    cx.simulate_click(trigger.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_some()));
 }
 
 #[gpui::test]
