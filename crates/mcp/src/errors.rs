@@ -98,7 +98,7 @@ impl McpToolError {
                 "transaction_rolled_back",
                 OperationOutcome::RolledBack,
                 TransactionOutcome::RolledBack,
-                "The server confirmed that the transaction was rolled back before the commit was processed.",
+                "The server confirmed that the idle transaction was rolled back before the operation was processed.",
             ),
             DriverError::OperationOutcomeUnknown { .. }
             | DriverError::CommitUnconfirmed(_)
