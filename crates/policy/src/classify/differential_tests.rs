@@ -106,8 +106,28 @@ impl<'ast> Visit<'ast> for StringLiteralCollector {
     }
 }
 
+fn policy_manifest_dir(compiled_manifest: &Path, working_dir: &Path) -> Option<PathBuf> {
+    let has_sources = |path: &Path| path.join("src").is_dir() && path.join("tests").is_dir();
+    if has_sources(compiled_manifest) {
+        return Some(compiled_manifest.to_path_buf());
+    }
+    working_dir.ancestors().find_map(|directory| {
+        let package = directory.join("crates/policy");
+        if has_sources(&package) {
+            Some(package)
+        } else if has_sources(directory) {
+            Some(directory.to_path_buf())
+        } else {
+            None
+        }
+    })
+}
+
 fn policy_source_literals() -> Vec<String> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let working_dir = std::env::current_dir().expect("test working directory is available");
+    let manifest = policy_manifest_dir(&manifest, &working_dir)
+        .expect("policy source tree is available from the compiled or remapped workspace path");
     let mut sources = Vec::new();
     for directory in [manifest.join("src"), manifest.join("tests")] {
         if directory.is_dir() {
@@ -163,6 +183,19 @@ fn the_select_walk_matches_the_legacy_helpers_on_every_policy_test_literal() {
         }
     }
     assert!(statements > 5_000, "only {statements} statements compared");
+}
+
+#[test]
+fn policy_source_discovery_falls_back_to_the_remapped_workspace() {
+    let workspace = tempfile::tempdir().unwrap();
+    let policy = workspace.path().join("crates/policy");
+    fs::create_dir_all(policy.join("src")).unwrap();
+    fs::create_dir_all(policy.join("tests")).unwrap();
+
+    assert_eq!(
+        policy_manifest_dir(&workspace.path().join("build-agent/crates/policy"), workspace.path()),
+        Some(policy),
+    );
 }
 
 #[test]
