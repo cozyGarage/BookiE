@@ -33,6 +33,7 @@ fn a_driver_that_declares_nothing_claims_no_structure_metadata() {
     let capabilities = driver.capabilities();
     assert!(!capabilities.supports_database_listing);
     assert!(!capabilities.supports_interactive_transactions);
+    assert!(!driver.supports_interactive_transactions_for_database("db"));
     assert!(!capabilities.supports_index_metadata);
     assert!(!capabilities.supports_foreign_key_metadata);
     assert!(!capabilities.supports_view_metadata);

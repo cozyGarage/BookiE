@@ -203,6 +203,10 @@ pub trait DatabaseDriver: Send + Sync {
         false
     }
 
+    fn supports_interactive_transactions_for_database(&self, _database: &str) -> bool {
+        self.supports_interactive_transactions()
+    }
+
     fn initialize_new_database_file(&self, _path: &std::path::Path) -> Result<(), DriverError> {
         Ok(())
     }

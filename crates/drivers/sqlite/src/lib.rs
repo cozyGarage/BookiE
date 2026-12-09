@@ -96,6 +96,10 @@ impl DatabaseDriver for SqliteDriver {
         true
     }
 
+    fn supports_interactive_transactions_for_database(&self, database: &str) -> bool {
+        !database.is_empty() && database != ":memory:"
+    }
+
     fn supports_index_metadata(&self) -> bool {
         true
     }

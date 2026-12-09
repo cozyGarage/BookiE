@@ -151,10 +151,6 @@ pub(crate) async fn saved_connection(id: Uuid) -> Result<Option<SavedConnection>
         .find(|saved| saved.id == id))
 }
 
-fn supports_interactive_transactions(driver_id: &str, database: &str, driver_supports: bool) -> bool {
-    driver_supports && (driver_id != "sqlite" || (!database.is_empty() && database != ":memory:"))
-}
-
 impl ReadSession {
     pub(crate) fn guard(&self) -> Result<PolicyGuard, DriverFailurePresentation> {
         self.database
@@ -404,20 +400,17 @@ impl ReadSession {
         if !writable {
             saved.read_only = true;
         }
+        let driver = registry.get(&saved.driver_id);
         let database_name = selected_database(
             &saved.database,
-            registry
-                .get(&saved.driver_id)
-                .map_or("", |driver| driver.default_database()),
+            driver.as_ref().map_or("", |driver| driver.default_database()),
         );
-        let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
-        let supports_interactive_transactions = supports_interactive_transactions(
-            &saved.driver_id,
-            &saved.database,
-            capabilities.is_some_and(|capabilities| capabilities.supports_interactive_transactions),
-        );
-        let single_result_set = registry
-            .get(&saved.driver_id)
+        let capabilities = driver.as_ref().map(|driver| driver.capabilities());
+        let supports_interactive_transactions = driver
+            .as_ref()
+            .is_some_and(|driver| driver.supports_interactive_transactions_for_database(&saved.database));
+        let single_result_set = driver
+            .as_ref()
             .is_some_and(|driver| driver.returns_at_most_one_result_set());
         let supports_snapshot_cursor = capabilities.is_some_and(|capabilities| capabilities.supports_snapshot_export);
         let supports_updatable_views = capabilities.is_some_and(|capabilities| capabilities.supports_updatable_views);
@@ -1136,6 +1129,34 @@ mod table_select_tests {
             Arc::new(registry)
         }
 
+        #[tokio::test]
+        async fn read_session_reports_transaction_support_for_its_database() {
+            let (_directory, _path, _writer, saved) = fixture().await;
+            let file = ReadSession::open(
+                saved.clone(),
+                registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            assert!(file.supports_interactive_transactions);
+
+            let mut memory_saved = saved;
+            memory_saved.database = ":memory:".into();
+            let memory = ReadSession::open(
+                memory_saved,
+                registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            assert!(!memory.supports_interactive_transactions);
+        }
+
         async fn name(writer: &dyn bookie_core::Connection) -> bookie_core::Value {
             let rows = writer.query("SELECT name FROM items WHERE id = 1").await.unwrap();
             rows.rows[0][0].clone()
@@ -1453,19 +1474,6 @@ mod group_and_tag_tests {
                 .get(id)
                 .is_empty()
         );
-    }
-}
-
-#[cfg(test)]
-mod interactive_transaction_capability_tests {
-    use super::supports_interactive_transactions;
-
-    #[test]
-    fn sqlite_memory_connections_do_not_advertise_dedicated_transaction_sessions() {
-        assert!(!supports_interactive_transactions("sqlite", "", true));
-        assert!(!supports_interactive_transactions("sqlite", ":memory:", true));
-        assert!(supports_interactive_transactions("sqlite", "/tmp/bookie.db", true));
-        assert!(!supports_interactive_transactions("clickhouse", "db", false));
     }
 }
 
