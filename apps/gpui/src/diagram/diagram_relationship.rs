@@ -283,7 +283,52 @@ impl GridView {
 mod tests {
     use super::*;
     use crate::save_ui_tests::{saving_view, settle_saving};
+    use crate::text_input;
     use crate::ui_tests::test_kit::orders;
+    use gpui_kit::test::{TestQueryExt, TestWindowExt};
+
+    fn click_control(cx: &mut gpui::VisualTestContext, id: &'static str) {
+        let bounds = cx.debug_bounds(id).expect(id);
+        cx.simulate_click(bounds.center(), Default::default());
+        cx.run_until_parked();
+    }
+
+    fn choose_option(cx: &mut gpui::VisualTestContext, control: &'static str, option: &str) {
+        click_control(cx, control);
+        let bounds = cx.update(|window, _| {
+            window
+                .find_all_by_role(gpui::Role::MenuItem)
+                .into_iter()
+                .find(|item| item.label() == Some(option))
+                .unwrap_or_else(|| panic!("missing menu option {option:?}"))
+                .bounds()
+        });
+        cx.simulate_click(bounds.center(), Default::default());
+        cx.run_until_parked();
+    }
+
+    fn relationship_pairs(view: &gpui::Entity<GridView>, cx: &mut gpui::VisualTestContext) -> Vec<(String, String)> {
+        view.read_with(cx, |view, _| {
+            let state = &view.search.diagram;
+            let diagram = &state.view.as_ref().expect("diagram").diagram;
+            let draft = state.relationship.as_ref().expect("relationship draft");
+            let source = &diagram.tables[diagram
+                .position_of(draft.source.schema.as_deref(), &draft.source.name)
+                .expect("source table")];
+            let target = &diagram.tables[draft.target.expect("target table")];
+            draft
+                .pairs
+                .iter()
+                .map(|&(source, target)| (source, target))
+                .map(|(source_index, target_index)| {
+                    (
+                        source.columns[source_index].name.clone(),
+                        target.columns[target_index].name.clone(),
+                    )
+                })
+                .collect()
+        })
+    }
 
     #[gpui::test]
     fn relationship_review_keeps_the_diagram_and_does_not_replace_the_active_load(cx: &mut gpui::TestAppContext) {
@@ -321,5 +366,111 @@ mod tests {
             assert!(view.save.pending.is_none());
             assert!(view.status.contains("cannot add foreign keys"), "{}", view.status);
         });
+    }
+
+    #[gpui::test]
+    fn relationship_editor_builds_composite_and_self_pairs_blocks_duplicates_and_cancel_keeps_sqlite_unchanged(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        use crate::ui_tests::{live_ui_tests::sqlite_fixture, test_kit::add_rooted_grid};
+        use bookie_gpui::live::{LiveSession, Origin};
+        use std::{sync::Arc, time::Instant};
+
+        let fixture = sqlite_fixture(&[
+            "CREATE TABLE orders (tenant_ref INTEGER, account_ref INTEGER, parent_tenant INTEGER, parent_account INTEGER, PRIMARY KEY (tenant_ref, account_ref))",
+            "CREATE TABLE customers (tenant_key INTEGER, account_key INTEGER, PRIMARY KEY (tenant_key, account_key))",
+        ]);
+        let source = TableInfo {
+            schema: None,
+            name: "orders".into(),
+        };
+        let mut live = LiveSession::open(&Origin::File(fixture.0.clone())).expect("live session");
+        Arc::get_mut(&mut live).expect("exclusive live session").writable = Some(uuid::Uuid::new_v4());
+        let table = Arc::new(live.load_table(&source, 100).expect("load source table"));
+        cx.update(text_input::bind_keys);
+        let (view, cx) = add_rooted_grid(cx, move |window, cx| {
+            let mut view = GridView::with_source(table.clone(), Instant::now(), window, cx);
+            view.attach_live(table.clone(), cx);
+            view
+        });
+        cx.update(|_, cx| view.update(cx, |view, cx| view.open_schema_diagram(cx)));
+        crate::ui_tests::test_kit::until(&view, cx, "schema diagram", |view| {
+            !view.search.diagram.loading && view.search.diagram.view.is_some()
+        });
+
+        view.update(cx, |view, cx| view.begin_diagram_relationship(source.clone(), cx));
+        cx.update(|window, cx| window.render_frame(cx));
+        choose_option(cx, "relationship-target", "customers");
+        choose_option(cx, "relationship-source-column", "account_ref");
+        choose_option(cx, "relationship-target-column", "account_key");
+        click_control(cx, "add-column-pair");
+        choose_option(cx, "relationship-source-column", "tenant_ref");
+        choose_option(cx, "relationship-target-column", "tenant_key");
+        click_control(cx, "add-column-pair");
+        assert_eq!(
+            relationship_pairs(&view, cx),
+            [
+                ("account_ref".into(), "account_key".into()),
+                ("tenant_ref".into(), "tenant_key".into()),
+            ]
+        );
+
+        choose_option(cx, "relationship-source-column", "account_ref");
+        choose_option(cx, "relationship-target-column", "tenant_key");
+        click_control(cx, "add-column-pair");
+        assert_eq!(relationship_pairs(&view, cx).len(), 2);
+        view.read_with(cx, |view, _| {
+            assert!(view.status.contains("can only be paired once"), "{}", view.status);
+        });
+
+        click_control(cx, "review-diagram-relationship");
+        view.read_with(cx, |view, _| {
+            assert!(view.status.contains("Name the foreign key"), "{}", view.status);
+            assert!(view.save.pending.is_none());
+        });
+        let name = view.read_with(cx, |view, _| {
+            view.search.diagram.relationship.as_ref().expect("draft").name.clone()
+        });
+        name.update(cx, |input, cx| input.set_content("orders_customer_fk", cx));
+        click_control(cx, "review-diagram-relationship");
+        crate::ui_tests::test_kit::until(&view, cx, "SQLite FK planning", |view| !view.save.busy);
+        view.read_with(cx, |view, _| {
+            assert!(view.status.contains("cannot add foreign keys"), "{}", view.status);
+            assert!(view.save.pending.is_none());
+        });
+        click_control(cx, "cancel-diagram-relationship");
+        view.read_with(cx, |view, _| assert!(view.search.diagram.relationship.is_none()));
+
+        view.update(cx, |view, cx| view.begin_diagram_relationship(source.clone(), cx));
+        cx.update(|window, cx| window.render_frame(cx));
+        choose_option(cx, "relationship-target", "orders");
+        choose_option(cx, "relationship-source-column", "parent_account");
+        choose_option(cx, "relationship-target-column", "account_ref");
+        click_control(cx, "add-column-pair");
+        choose_option(cx, "relationship-source-column", "parent_tenant");
+        choose_option(cx, "relationship-target-column", "tenant_ref");
+        click_control(cx, "add-column-pair");
+        assert_eq!(
+            relationship_pairs(&view, cx),
+            [
+                ("parent_account".into(), "account_ref".into()),
+                ("parent_tenant".into(), "tenant_ref".into()),
+            ]
+        );
+        click_control(cx, "cancel-diagram-relationship");
+
+        let read = LiveSession::open(&Origin::File(fixture.0.clone()))
+            .expect("reopen fixture")
+            .schema_diagram(None, &tokio_util::sync::CancellationToken::new())
+            .expect("read unchanged schema");
+        let orders = read
+            .reads
+            .iter()
+            .find(|table| table.name == "orders")
+            .expect("orders table");
+        assert!(
+            orders.foreign_keys.is_empty(),
+            "canceled drafts do not alter the database"
+        );
     }
 }
