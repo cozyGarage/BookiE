@@ -259,7 +259,11 @@ async fn establish_inner(
     cancellation: tokio_util::sync::CancellationToken,
 ) -> Result<(Box<dyn Connection>, Option<Tunnel>), TransportError> {
     opts.tls.reject_unsupported_fingerprint()?;
-    check_auth_mode(opts.auth_mode, driver.supports_integrated_auth(), driver.display_name())?;
+    check_auth_mode(
+        opts.auth_mode,
+        driver.capabilities().supports_integrated_auth,
+        driver.display_name(),
+    )?;
     validate_client_tls_auth(driver, &opts)?;
     validate_strict_encryption(driver, &opts)?;
     validate_tls_ca_file(&opts.tls).map_err(|error| DriverError::Tls(error.to_string()))?;
@@ -275,7 +279,7 @@ async fn establish_inner(
 }
 
 fn validate_strict_encryption(driver: &dyn DatabaseDriver, opts: &ConnectOptions) -> Result<(), TransportError> {
-    if opts.tls.strict_encryption && !driver.supports_strict_encryption() {
+    if opts.tls.strict_encryption && !driver.capabilities().supports_strict_encryption {
         return Err(
             DriverError::Unsupported(format!("{} does not support strict encryption", driver.display_name())).into(),
         );
@@ -293,7 +297,7 @@ fn validate_client_tls_auth(driver: &dyn DatabaseDriver, opts: &ConnectOptions) 
         )
         .into());
     };
-    if !driver.supports_client_tls_auth() {
+    if !driver.capabilities().supports_client_tls_auth {
         return Err(DriverError::Unsupported(format!(
             "{} does not support TLS client authentication",
             driver.display_name()
