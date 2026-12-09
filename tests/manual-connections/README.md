@@ -34,7 +34,7 @@ docker compose -f tests/manual-connections/docker-compose.yml down
 
 ## App connections
 
-Set TLS to **Disabled** for every network connection. Each service has a `people` table or collection with two rows. Test both the read-write and read-only users: the latter must browse and query, but writes must be denied by the database.
+Set TLS to **Disabled** for the network fixtures except MySQL. The MySQL 8.4.13 fixture requires **Require**: with TLS Disabled, BookiE refuses to send the password when the server requests RSA password exchange over plaintext. TLS Require connected successfully in the native GPUI acceptance run; the fixture is bound to loopback and uses no certificate verification. Each service has a `people` table or collection with two rows. Test both the read-write and read-only users: the latter must browse and query, but writes must be denied by the database.
 
 | Driver | Host | Port | Database | Read-write user | Read-only user |
 |---|---:|---:|---|---|---|
