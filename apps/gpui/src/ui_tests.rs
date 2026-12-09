@@ -1701,6 +1701,23 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
     cx.simulate_input("open home");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert_eq!(view.tabs.active, 0));
+    cx.simulate_keystrokes("ctrl-shift-p");
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
+        let visible: Vec<_> = view
+            .palette_shown(cx)
+            .into_iter()
+            .map(|index| actions[index].id)
+            .collect();
+        for id in ["first", "find", "filter", "export-csv", "append-pages"] {
+            assert!(!visible.contains(&id), "Home should hide grid command {id}");
+        }
+        assert!(
+            visible.contains(&"resolve-outcome"),
+            "outcome review is available from Home"
+        );
+    });
+    cx.simulate_keystrokes("escape");
     let before = view.read_with(cx, |view, cx| view.grid(cx).cell_cursor);
     cx.simulate_keystrokes("down down");
     view.read_with(cx, |view, cx| assert_eq!(view.grid(cx).cell_cursor, before));
@@ -1708,6 +1725,17 @@ fn the_home_tab_has_no_grid_so_arrow_keys_do_nothing_until_the_table_tab_is_back
     cx.simulate_input("open synthetic");
     cx.simulate_keystrokes("enter");
     view.read_with(cx, |view, _| assert!(view.shows_grid()));
+    cx.simulate_keystrokes("ctrl-shift-p");
+    view.read_with(cx, |view, cx| {
+        let actions = view.palette_actions(cx);
+        let visible: Vec<_> = view
+            .palette_shown(cx)
+            .into_iter()
+            .map(|index| actions[index].id)
+            .collect();
+        assert!(visible.contains(&"first") && visible.contains(&"find"));
+    });
+    cx.simulate_keystrokes("escape");
     cx.simulate_keystrokes("down");
     view.read_with(cx, |view, cx| {
         assert_eq!(view.grid(cx).cell_cursor.map(|c| c.row), Some(1))

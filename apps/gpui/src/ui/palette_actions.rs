@@ -161,6 +161,9 @@ impl GridView {
     }
 
     fn grid_actions(&self, cx: &App) -> Vec<Action> {
+        if !self.status_shows_grid(cx) {
+            return Vec::new();
+        }
         let mut actions = self.grid_nav_actions(cx);
         actions.extend(self.grid_selection_actions(cx));
         actions
@@ -224,12 +227,6 @@ impl GridView {
                     "Show row details"
                 },
                 self.grid(cx).cell_cursor.is_some() && self.grid(cx).compare.is_none(),
-            ),
-            action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
-            action(
-                "go-to-last-edit",
-                "Go to last edit",
-                self.query_tab.read(cx).last_edit.is_some(),
             ),
             action(
                 "wrap-text",
@@ -455,7 +452,13 @@ impl GridView {
         vec![
             action("quick-switcher", "Go to table…", !self.catalog.tables.is_empty()),
             action("jump-column", "Jump to column…", self.shows_grid()),
+            action("keyboard-shortcuts", "Edit keyboard shortcuts", true),
             action("shortcuts", "Keyboard shortcuts…", true),
+            action(
+                "go-to-last-edit",
+                "Go to last edit",
+                self.query_tab.read(cx).last_edit.is_some(),
+            ),
             action(
                 "save-favorite",
                 "Save as favorite",
@@ -535,7 +538,7 @@ impl GridView {
                 } else {
                     "Append the next page when paging"
                 },
-                true,
+                self.status_shows_grid(cx),
             ),
         ]
     }
