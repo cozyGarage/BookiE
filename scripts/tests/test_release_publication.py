@@ -13,6 +13,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReleasePublicationTests(unittest.TestCase):
+    def test_gpui_linux_install_lists_observed_missing_runtime_packages(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        install = workflow.split("cat > \"dist/${name}/INSTALL.txt\" <<'EOF'\n", 1)[1].split("\n          EOF", 1)[0]
+        for package in ("libxcb1", "libxkbcommon-x11-0", "libgssapi-krb5-2", "libsqlite3-0"):
+            with self.subTest(package=package):
+                self.assertIn(package, install)
+
     def test_publish_preparation_enforces_tag_format_for_source_version(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         block = re.split(r"\n      - (?:name|uses):", workflow.split("      - id: version\n", 1)[1], maxsplit=1)[0]
