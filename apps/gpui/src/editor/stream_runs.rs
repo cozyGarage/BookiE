@@ -10,6 +10,15 @@ use tokio::sync::mpsc;
 
 use super::*;
 
+fn stream_error_location(
+    submitted: &super::SubmittedQuery,
+    failure: &bookie_gpui::live::QueryFailure,
+    message_id: u64,
+) -> Option<panel_state::ErrorLocation> {
+    let (sql, position) = super::original_error_location(submitted.2.clone(), &submitted.0, failure.position);
+    Some((sql, position?, message_id, submitted.1.clone()))
+}
+
 impl GridView {
     pub(super) fn start_stream_run(
         &mut self,
@@ -170,12 +179,16 @@ impl GridView {
         if number.is_some_and(|number| !self.runs(cx).slots.iter().any(|slot| slot.run.number == number)) {
             return;
         }
+        let mut query_failure = None;
         let terminal = match result {
             Ok(CursorStreamTerminal::Complete) => StreamTerminal::Complete,
             Ok(CursorStreamTerminal::TimedOut) => StreamTerminal::TimedOut,
             Ok(CursorStreamTerminal::Cancelled) => StreamTerminal::Cancelled,
             Ok(CursorStreamTerminal::Failed(failure)) => {
-                StreamTerminal::Failed(crate::query_execution::stream_failure(&failure))
+                let failure = crate::query_execution::stream_failure(&failure);
+                let terminal = StreamTerminal::Failed(failure.message.clone());
+                query_failure = Some(failure);
+                terminal
             }
             Err(error) if error.cancelled => StreamTerminal::Cancelled,
             Err(error) => {
@@ -210,9 +223,27 @@ impl GridView {
                     _ => "The server returned no result page".into(),
                 };
                 if self.append_failed_run(detail.clone(), elapsed, cx) {
-                    self.update_last_run(cx, |slot| {
-                        slot.messages.statement_failed(&submitted.0, &detail, elapsed)
-                    });
+                    let error_location = self
+                        .update_last_run(cx, |slot| {
+                            slot.messages.statement_failed(&submitted.0, &detail, elapsed);
+                            slot.error_location = query_failure.as_ref().and_then(|failure| {
+                                slot.messages
+                                    .entries()
+                                    .last()
+                                    .and_then(|message| stream_error_location(&submitted, failure, message.id))
+                            });
+                            slot.error_location.clone()
+                        })
+                        .flatten();
+                    if matches!(self.tabs.current(), Tab::Query)
+                        && let Some(failure) = query_failure.as_ref()
+                    {
+                        self.panel.error_location = error_location;
+                        self.show_sql_diagnostic(failure.message.clone(), cx);
+                    }
+                    if let Some(failure) = query_failure.as_ref() {
+                        self.report_failure("complete the query", &failure.message);
+                    }
                 }
             }
             return;
@@ -230,14 +261,25 @@ impl GridView {
                 slot.messages.statement_cancelled(&submitted.0, elapsed);
             } else if partial {
                 slot.messages.statement_failed(&submitted.0, &origin, elapsed);
+                if let Some(failure) = query_failure.as_ref() {
+                    slot.error_location = slot
+                        .messages
+                        .entries()
+                        .last()
+                        .and_then(|message| stream_error_location(&submitted, failure, message.id));
+                }
             } else {
                 slot.messages.statement_ok(&submitted.0, rows, false, elapsed);
             }
             slot.run.elapsed_ms = u64::try_from(elapsed.as_millis()).ok();
-            Some(footer)
+            Some((footer, slot.error_location.clone()))
         });
-        if active && let Some(footer) = footer {
+        if active && let Some((footer, error_location)) = footer {
             self.status = footer;
+            if let Some(failure) = query_failure.as_ref() {
+                self.panel.error_location = error_location;
+                self.show_sql_diagnostic(failure.message.clone(), cx);
+            }
         }
     }
 }
@@ -245,6 +287,7 @@ impl GridView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bookie_app_services::interactive_session::{CursorPageError, CursorStreamFailure, RetainedCursorPage};
 
     #[gpui::test]
     fn completion_does_not_reopen_a_closed_stream_result(cx: &mut gpui::TestAppContext) {
@@ -315,6 +358,101 @@ mod tests {
                 assert_ne!(view.runs(cx).active, stream_index);
                 view.select_run(stream_index, cx);
                 assert_eq!(view.status, terminal_status);
+            }
+        });
+    }
+
+    #[gpui::test]
+    fn streamed_fetch_error_maps_rewritten_position_to_original_sql(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _orders) = crate::live_ui_tests::open_live(cx);
+        view.update(cx, |view, cx| {
+            view.tabs.open_query();
+            view.sync_grid_owner(cx);
+            let original = "SELECT :id,\n       missing FROM people".to_string();
+            let mapping = bookie_core::extract_named_parameters(&original, "postgres");
+            let rewritten = mapping.sql.clone();
+            let server_position = rewritten.chars().position(|character| character == 'm').unwrap() + 1;
+            let source_byte = mapping.source_byte_for_position(&original, server_position).unwrap();
+            let expected_position = original[..source_byte].chars().count() + 1;
+            let submitted = (
+                rewritten.clone(),
+                Some((original.clone(), 0..original.len())),
+                Some((original.clone(), mapping.clone())),
+            );
+            for has_partial_rows in [false, true] {
+                let number = if has_partial_rows {
+                    let spool = bookie_results::stream_result_spool::StreamResultSpoolManager::default()
+                        .create()
+                        .unwrap();
+                    let columns = bookie_gpui::core_bridge::column_infos();
+                    let result = Arc::new(bookie_core::QueryResult {
+                        columns: columns.clone(),
+                        rows: vec![bookie_gpui::model::row_at(0)].into(),
+                        truncated: false,
+                    });
+                    let lease = spool.page_budget().retain(&result).unwrap();
+                    let source = Arc::new(bookie_gpui::streamed_source::StreamedSource::new(
+                        rewritten.clone(),
+                        columns,
+                        spool.clone(),
+                    ));
+                    bookie_app_services::service_runtime::block_on(async {
+                        let page = bookie_app_services::interactive_session::spool_retained_page(
+                            &spool,
+                            0,
+                            RetainedCursorPage {
+                                result,
+                                lease,
+                                messages: Default::default(),
+                                has_next_page: true,
+                            },
+                        )
+                        .await;
+                        source.append(0, page).unwrap();
+                        Ok::<_, String>(())
+                    })
+                    .unwrap();
+                    assert!(view.append_run(Some(source), false, true, cx));
+                    Some(view.runs(cx).slots.last().unwrap().run.number)
+                } else {
+                    None
+                };
+                let error = bookie_core::DriverError::Query {
+                    message: "column \"missing\" does not exist".into(),
+                    sqlstate: Some("42703".into()),
+                    position: Some(server_position),
+                    hint: None,
+                };
+                view.finish_stream_run(
+                    number,
+                    submitted.clone(),
+                    Duration::ZERO,
+                    Ok(CursorStreamTerminal::Failed(CursorStreamFailure::Page(
+                        CursorPageError::Driver(error),
+                    ))),
+                    cx,
+                );
+
+                let slot = view.runs(cx).slots.last().unwrap();
+                let (sql, position, message_id, source) = slot.error_location.as_ref().expect("error location");
+                assert_eq!(sql, &original);
+                assert_eq!(*position, expected_position);
+                assert_eq!(slot.messages.entries().last().unwrap().id, *message_id);
+                assert_eq!(
+                    source
+                        .as_ref()
+                        .map(|(snapshot, range)| (snapshot.as_str(), range.clone())),
+                    Some((original.as_str(), 0..original.len()))
+                );
+                assert_eq!(
+                    slot.streamed().map(|stream| stream.total()),
+                    has_partial_rows.then_some(1)
+                );
+                assert_eq!(view.panel.error_location.as_ref(), slot.error_location.as_ref());
+                assert_eq!(
+                    view.panel.diagnostic_message.as_deref(),
+                    Some("Query failed (SQLSTATE 42703): column \"missing\" does not exist")
+                );
             }
         });
     }
