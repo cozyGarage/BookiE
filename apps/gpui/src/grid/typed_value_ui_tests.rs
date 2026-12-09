@@ -1,12 +1,17 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use bookie_app_services::interactive_session::{RetainedCursorPage, spool_retained_page};
 use bookie_core::Value;
 use bookie_gpui::model::{Cell, ColumnMeta, Diff, FindResult, Predicate};
 use bookie_gpui::source::ResultSource;
+use bookie_gpui::streamed_source::StreamedSource;
+use bookie_results::stream_page_cache::StreamTerminal;
+use bookie_results::stream_result_spool::StreamResultSpoolManager;
 use gpui::TestAppContext;
 use tokio_util::sync::CancellationToken;
 
+use crate::ui_tests::test_kit::add_rooted_grid;
 use crate::{GridView, text_input};
 
 struct TypedSource {
@@ -117,6 +122,67 @@ fn selection_and_copy_keep_every_core_value_variant(cx: &mut TestAppContext) {
         metadata.as_deref(),
     );
     assert_eq!(parsed, vec![expected_grid]);
+}
+
+#[gpui::test]
+fn truncated_result_keeps_undecodable_value_and_warning_visible(cx: &mut TestAppContext) {
+    let spool = StreamResultSpoolManager::default().create().expect("spool");
+    let columns = bookie_gpui::core_bridge::column_infos();
+    let mut row = bookie_gpui::model::row_at(0);
+    row[0] = Value::Undecodable("vendor type".into());
+    let result = Arc::new(bookie_core::QueryResult {
+        columns: columns.clone(),
+        rows: vec![row, bookie_gpui::model::row_at(1)].into(),
+        truncated: true,
+    });
+    let lease = spool.page_budget().retain(&result).expect("page lease");
+    let page = bookie_app_services::service_runtime::block_on(async {
+        Ok::<_, String>(
+            spool_retained_page(
+                &spool,
+                0,
+                RetainedCursorPage {
+                    result,
+                    lease,
+                    messages: Default::default(),
+                    has_next_page: false,
+                },
+            )
+            .await,
+        )
+    })
+    .expect("spool page");
+    let source = Arc::new(StreamedSource::new("SELECT value FROM example".into(), columns, spool));
+    source.append(0, page).expect("append page");
+    source.finish(StreamTerminal::Complete);
+
+    cx.update(text_input::bind_keys);
+    let (view, cx) = add_rooted_grid(cx, move |window, cx| {
+        GridView::with_source(source, Instant::now(), window, cx)
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1_280.0), gpui::px(800.0)));
+    cx.run_until_parked();
+    use gpui_kit::test::TestWindowExt as _;
+    cx.update(|window, cx| window.render_frame(cx));
+    let (cell_label, row_count, partial) = view.update(cx, |view, cx| {
+        let label = view
+            .table(cx)
+            .update(cx, |table, _| table.delegate_mut().label_of(0, 0).0);
+        let source = &view.grid(cx).source;
+        (label, source.total(), source.is_partial())
+    });
+    assert_eq!(cell_label, "<undecodable vendor type>");
+    assert_eq!(crate::ui::render::page_summary(row_count, partial, None), "≥ 2 rows");
+    assert!(partial, "the incomplete result stays marked partial");
+    assert!(
+        cx.debug_bounds("page-summary").is_some(),
+        "the pager displays the result count"
+    );
+    let cell = cx.update(|window, _| window.find(crate::ui_tests::table_cell_id(0, 0)).bounds());
+    assert!(
+        cell.size.width > gpui::px(0.0) && cell.size.height > gpui::px(0.0),
+        "the cell is drawn"
+    );
 }
 
 #[gpui::test]
