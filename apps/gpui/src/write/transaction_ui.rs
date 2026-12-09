@@ -199,10 +199,20 @@ impl GridView {
         };
         let running = transaction.running.take();
         let activity = running.as_ref().is_some_and(|statement| statement.activity);
+        let elapsed = running
+            .as_ref()
+            .map_or_else(std::time::Duration::default, |statement| statement.started.elapsed());
         let cancelled = running
-            .filter(|statement| statement.cancel.is_cancelled() && ran.is_err())
-            .map(|statement| statement.started.elapsed());
-        if let Some(elapsed) = cancelled {
+            .as_ref()
+            .is_some_and(|statement| statement.cancel.is_cancelled() && ran.is_err());
+        let failure_retained = if cancelled {
+            None
+        } else if let Err(message) = &ran {
+            Some(self.add_transaction_failed_run(sql, message.clone(), elapsed, cx))
+        } else {
+            None
+        };
+        if cancelled {
             self.add_cancelled_transaction_run(sql, elapsed, cx);
         }
         if let Some(cleanup) = ended {
@@ -230,11 +240,13 @@ impl GridView {
                     self.push_notice(self.status.clone(), crate::notifications::NoticeKind::Warning, cx);
                 }
             }
-            Err(message) if cancelled.is_some() => {
+            Err(message) if cancelled => {
                 self.status = format!("The transaction statement was cancelled: {message}");
             }
             Err(message) => {
-                self.status = format!("The statement failed inside the transaction: {message}");
+                if failure_retained != Some(false) {
+                    self.status = format!("The statement failed inside the transaction: {message}");
+                }
                 self.push_notice(self.status.clone(), crate::notifications::NoticeKind::Error, cx);
             }
         }

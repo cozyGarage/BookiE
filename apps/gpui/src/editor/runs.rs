@@ -564,6 +564,25 @@ impl GridView {
         }
     }
 
+    pub(crate) fn add_transaction_failed_run(
+        &mut self,
+        sql: &str,
+        detail: String,
+        elapsed: std::time::Duration,
+        cx: &mut App,
+    ) -> bool {
+        let message = detail.clone();
+        if !self.append_failed_run(detail, elapsed, cx) {
+            self.panel.messages.statement_failed(sql, &message, elapsed);
+            return false;
+        }
+        self.update_last_run(cx, |slot| slot.messages.statement_failed(sql, &message, elapsed));
+        if self.grid_is_query && self.cell_edit(cx).active.is_none() {
+            self.activate_run(self.runs(cx).slots.len() - 1, cx);
+        }
+        true
+    }
+
     fn append_failed_run(&mut self, detail: String, elapsed: std::time::Duration, cx: &mut App) -> bool {
         let mut run = next_run(self.runs(cx).next_number);
         run.rows = 0;
