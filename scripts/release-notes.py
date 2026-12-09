@@ -1,4 +1,5 @@
 import argparse
+from datetime import date
 from pathlib import Path
 import re
 import sys
@@ -12,6 +13,15 @@ FRAGMENTS = ROOT / "changelog.d"
 
 CATEGORIES = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 MAX_NOTE = 300
+
+
+def validate_date(value):
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise SystemExit("date must be YYYY-MM-DD")
+    try:
+        date.fromisoformat(value)
+    except ValueError as error:
+        raise SystemExit("date must be a real calendar date") from error
 
 
 def read_fragments(directory):
@@ -51,9 +61,12 @@ def cut_fragments(text, version, date, grouped):
 
 
 def section(text, version):
-    heading = re.search(rf"(?m)^## \[{re.escape(version)}\][^\n]*\n", text)
+    heading = re.search(rf"(?m)^## \[{re.escape(version)}\](?: - ([^\n]*))?\n", text)
     if heading is None:
         raise SystemExit(f"CHANGELOG.md has no section for {version}")
+    if heading.group(1) is None:
+        raise SystemExit(f"CHANGELOG.md section for {version} has no release date")
+    validate_date(heading.group(1))
     following = re.search(r"(?m)^## ", text[heading.end():])
     end = heading.end() + following.start() if following else len(text)
     body = text[heading.end():end].strip()
@@ -70,6 +83,7 @@ def release_tag(version):
 
 
 def cut(text, version, date):
+    validate_date(date)
     if re.search(rf"(?m)^## \[{re.escape(version)}\]", text):
         raise SystemExit(f"CHANGELOG.md already has a section for {version}")
     if UNRELEASED not in text:
@@ -107,8 +121,6 @@ def main(argv=None):
         if errors:
             raise SystemExit("changelog.d check failed:\n" + "\n".join(errors))
         if args.command == "release":
-            if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
-                raise SystemExit("date must be YYYY-MM-DD")
             CHANGELOG.write_text(cut_fragments(CHANGELOG.read_text(), args.version, args.date, grouped))
             for path in FRAGMENTS.glob("*.*.md"):
                 if path.name != "README.md":
@@ -118,8 +130,6 @@ def main(argv=None):
     if args.command == "notes":
         sys.stdout.write(section(text, args.version))
         return
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", args.date):
-        raise SystemExit("date must be YYYY-MM-DD")
     CHANGELOG.write_text(cut(text, args.version, args.date))
 
 
