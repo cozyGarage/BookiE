@@ -24,6 +24,9 @@ class ReleaseNotesTests(unittest.TestCase):
             result,
         )
 
+        with self.assertRaisesRegex(SystemExit, "real calendar date"):
+            release_notes.cut(text, "0.3.0", "2026-02-30")
+
     def test_release_tags_keep_historical_names_and_use_platform_neutral_names_from_030(self):
         self.assertEqual(release_notes.release_tag("0.2.12"), "linux-v0.2.12")
         self.assertEqual(release_notes.release_tag("0.3.0"), "v0.3.0")
@@ -55,6 +58,17 @@ class ReleaseNotesTests(unittest.TestCase):
 
         self.assertIn("## [0.3.0] - 2026-11-12\n\n### Fixed\n\n- Export keeps NULLs\n", result)
         self.assertEqual(release_notes.section(result, "0.3.0"), "### Fixed\n\n- Export keeps NULLs\n")
+
+    def test_release_section_requires_a_real_iso_date(self):
+        self.assertEqual(
+            release_notes.section("## [0.3.0] - 2026-12-02\n\nNotes\n", "0.3.0"),
+            "Notes\n",
+        )
+        for date in ("", "2026-13-01", "2026-02-30", "2026/12/02"):
+            with self.subTest(date=date), self.assertRaises(SystemExit):
+                date_suffix = f" - {date}" if date else ""
+                heading = f"## [0.3.0]{date_suffix}\n\nNotes\n"
+                release_notes.section(heading, "0.3.0")
 
     def test_cli_commands_release_fragments_notes_cut_and_validate(self):
         with tempfile.TemporaryDirectory() as tmp:
