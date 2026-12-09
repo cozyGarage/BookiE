@@ -67,7 +67,7 @@ impl Execution {
             Ok(CursorStreamTerminal::Complete) => None,
             Ok(CursorStreamTerminal::Cancelled) => Some("Query cancelled".into()),
             Ok(CursorStreamTerminal::TimedOut) => Some("Query timed out".into()),
-            Ok(CursorStreamTerminal::Failed(failure)) => Some(stream_failure(failure)),
+            Ok(CursorStreamTerminal::Failed(failure)) => Some(stream_failure(failure).message),
             Err(error) => Some(error.message.clone()),
         };
         session.record_history(sql, clock, started.elapsed(), rows, error);
@@ -94,11 +94,11 @@ async fn send_page(
         && answer.await.unwrap_or(false)
 }
 
-pub(crate) fn stream_failure(failure: &CursorStreamFailure) -> String {
+pub(crate) fn stream_failure(failure: &CursorStreamFailure) -> QueryFailure {
     use bookie_app_services::driver_error_presentation::classify;
     match failure {
         CursorStreamFailure::Page(CursorPageError::Driver(error) | CursorPageError::BeforeDispatch(error))
-        | CursorStreamFailure::Finish(error) => QueryFailure::from(classify(error)).message,
+        | CursorStreamFailure::Finish(error) => QueryFailure::from(classify(error)),
         CursorStreamFailure::Page(CursorPageError::BudgetFull) => "The result memory budget is full".into(),
         CursorStreamFailure::Page(CursorPageError::PageTooLarge) | CursorStreamFailure::Truncated => {
             "A result page exceeded the memory limit".into()
