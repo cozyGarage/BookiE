@@ -1155,6 +1155,66 @@ fn an_arrow_past_the_page_edge_takes_the_neighbouring_page(cx: &mut TestAppConte
 }
 
 #[gpui::test]
+fn paging_keeps_the_active_cell_visible_and_updates_its_status(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        view.set_mode(
+            crate::Mode::Filtered {
+                kept: std::sync::Arc::new((0..100_001).collect()),
+            },
+            cx,
+        );
+        view.place_cursor(Some(Cursor { row: 4_999, column: 1 }), cx);
+    });
+    for _ in 0..20 {
+        let next = cx.debug_bounds("next").expect("next page control is rendered");
+        cx.simulate_click(next.center(), Default::default());
+        cx.run_until_parked();
+    }
+
+    view.read_with(cx, |view, cx| {
+        let cursor = Cursor { row: 0, column: 1 };
+        assert_eq!(view.grid(cx).pager.page(), 20);
+        assert_eq!(view.grid(cx).cell_cursor, Some(cursor));
+        assert_eq!(view.status, cursor.label(&view.column_names(cx), view.base(cx)));
+    });
+}
+
+#[gpui::test]
+fn resizing_pages_keeps_an_active_cell_on_the_same_source_row(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        assert!(view.next_page(cx));
+        view.place_cursor(Some(Cursor { row: 100, column: 1 }), cx);
+    });
+    let previous_status = view.read_with(cx, |view, _| view.status.clone());
+
+    view.update(cx, |view, cx| view.resize_pages(20_000, cx));
+
+    view.read_with(cx, |view, cx| {
+        assert_eq!(view.grid(cx).pager.page(), 0);
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 5_100, column: 1 }));
+        assert_eq!(view.status, previous_status);
+    });
+}
+
+#[gpui::test]
+fn append_page_updates_do_not_rebase_a_continuous_grid_cursor(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |view, cx| {
+        assert!(view.next_page(cx));
+        view.continuous = true;
+        view.place_cursor(Some(Cursor { row: 5_100, column: 1 }), cx);
+        let status = view.status.clone();
+
+        view.toggle_append_pages(cx);
+
+        assert_eq!(view.grid(cx).cell_cursor, Some(Cursor { row: 5_100, column: 1 }));
+        assert_eq!(view.status, status);
+    });
+}
+
+#[gpui::test]
 fn the_cursor_crosses_to_the_next_page_and_back(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     cx.simulate_keystrokes("ctrl-end");

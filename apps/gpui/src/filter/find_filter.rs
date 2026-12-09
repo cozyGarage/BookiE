@@ -45,7 +45,7 @@ impl GridView {
                 grid.selection = Some(Selection::after_click(None, at, false))
             });
             if !self.continuous {
-                self.update_grid(cx, |grid| grid.pager.contains_row(at));
+                self.update_page(cx, |pager| pager.contains_row(at));
             }
             let local = at.saturating_sub(self.base(cx)) as usize;
             let projection = self.table(cx).read(cx).delegate().clone_projection();

@@ -81,7 +81,7 @@ impl GridView {
         }
         let total = self.dataset_count(cx);
         if self.grid(cx).pager.total() != total {
-            self.update_grid(cx, |grid| grid.pager = grid.pager.with_total(total));
+            self.update_grid_pager(|pager| *pager = pager.with_total(total), cx);
         }
         self.clear_status_on_tab_change();
         let placeholder = crate::editor_placeholder(&self.keymap);
@@ -215,7 +215,7 @@ impl GridView {
             .disabled(!self.grid(cx).pager.can_previous())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.update_grid(cx, |grid| grid.pager.previous());
+                    this.previous_page(cx);
                     cx.notify();
                 }
             }));
@@ -223,7 +223,7 @@ impl GridView {
             .disabled(!self.grid(cx).pager.can_next())
             .on_click(cx.listener(|this, _, window, cx| {
                 if !this.review_before_leaving_table_row(None, window, cx) {
-                    this.update_grid(cx, |grid| grid.pager.next());
+                    this.next_page(cx);
                     cx.notify();
                 }
             }));

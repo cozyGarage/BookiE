@@ -1038,17 +1038,13 @@ impl GridView {
         self.update_grid(cx, |grid| grid.set_mode(mode));
     }
 
-    fn resize_pages(&self, size: u64, cx: &mut App) {
-        for pane in self.panes(cx) {
-            pane.update(cx, |pane, _| pane.view.pager = pane.view.pager.resized(size));
-        }
+    fn resize_pages(&mut self, size: u64, cx: &mut App) {
+        self.update_all_pagers(|pager| *pager = pager.resized(size), cx);
     }
 
-    fn toggle_append_pages(&self, cx: &mut App) {
+    fn toggle_append_pages(&mut self, cx: &mut App) {
         let append = !self.grid(cx).pager.append;
-        for pane in self.panes(cx) {
-            pane.update(cx, |pane, _| pane.view.pager.append = append);
-        }
+        self.update_all_pagers(|pager| pager.append = append, cx);
     }
 
     fn reset_pane_view(pane: &Entity<grid::grid_pane::GridPane>, source: Source, cx: &mut App) {
@@ -1196,24 +1192,63 @@ impl GridView {
 
     fn next_page(&mut self, cx: &mut App) -> bool {
         let continuous = self.continuous;
-        self.update_grid(cx, |grid| {
-            let moved = !continuous && grid.pager.can_next();
-            if moved {
-                grid.pager.next();
+        self.update_page(cx, |pager| {
+            if !continuous && pager.can_next() {
+                pager.next();
             }
-            moved
         })
     }
 
     fn previous_page(&mut self, cx: &mut App) -> bool {
         let continuous = self.continuous;
-        self.update_grid(cx, |grid| {
-            let moved = !continuous && grid.pager.can_previous();
-            if moved {
-                grid.pager.previous();
+        self.update_page(cx, |pager| {
+            if !continuous && pager.can_previous() {
+                pager.previous();
             }
-            moved
         })
+    }
+
+    fn first_page(&mut self, cx: &mut App) {
+        self.update_page(cx, Pager::first);
+    }
+
+    fn last_page(&mut self, cx: &mut App) {
+        self.update_page(cx, Pager::last);
+    }
+
+    fn update_page(&mut self, cx: &mut App, update: impl FnOnce(&mut Pager)) -> bool {
+        self.update_grid_pager(update, cx)
+    }
+
+    fn update_grid_pager(&mut self, update: impl FnOnce(&mut Pager), cx: &mut App) -> bool {
+        let previous_status = self.active_cell_status(cx);
+        let continuous = self.continuous;
+        let changed = self.update_grid(cx, |grid| grid.update_pager(continuous, update));
+        if changed {
+            self.restore_active_cell_status(previous_status, cx);
+        }
+        changed
+    }
+
+    fn update_all_pagers(&mut self, update: impl Fn(&mut Pager), cx: &mut App) {
+        let previous_status = self.active_cell_status(cx);
+        let continuous = self.continuous;
+        for pane in self.panes(cx) {
+            pane.update(cx, |pane, _| pane.view.update_pager(continuous, |pager| update(pager)));
+        }
+        self.restore_active_cell_status(previous_status, cx);
+    }
+
+    fn active_cell_status(&self, cx: &App) -> Option<String> {
+        self.grid(cx)
+            .cell_cursor
+            .map(|cursor| cursor.label(&self.column_names(cx), self.base(cx)))
+    }
+
+    fn restore_active_cell_status(&mut self, previous: Option<String>, cx: &App) {
+        if previous.as_deref() == Some(self.status.as_str()) {
+            self.status = self.active_cell_status(cx).unwrap_or_default();
+        }
     }
 
     fn active_pane(&self, cx: &App) -> Entity<grid::grid_pane::GridPane> {
