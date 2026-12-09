@@ -43,6 +43,7 @@ fn is_startup_transient(error: &DriverError) -> bool {
         DriverError::ConnectionRefused
         | DriverError::Disconnected
         | DriverError::SessionEndedByServer { .. }
+        | DriverError::TransactionRolledBackByServer { .. }
         | DriverError::TimedOut => true,
         DriverError::Query { message, .. } => message.to_ascii_lowercase().contains("broken pipe"),
         _ => false,

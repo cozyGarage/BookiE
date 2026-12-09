@@ -914,7 +914,10 @@ impl PolicySession {
         if error.is_disconnect() {
             self.retired.set(true);
         }
-        if matches!(error, DriverError::SessionEndedByServer { .. }) {
+        if matches!(
+            error,
+            DriverError::SessionEndedByServer { .. } | DriverError::TransactionRolledBackByServer { .. }
+        ) {
             self.ended_by_server.set(true);
         }
     }
@@ -1319,6 +1322,12 @@ fn finish_outcome(
             AuditTerminalStatus::TimedOut,
             AuditTransactionOutcome::Pending,
             Some(AuditErrorCategory::Timeout),
+            false,
+        ),
+        Err(DriverError::TransactionRolledBackByServer { .. }) => (
+            AuditTerminalStatus::Failed,
+            AuditTransactionOutcome::RolledBack,
+            Some(AuditErrorCategory::Connection),
             false,
         ),
         Err(error) if is_ambiguous_post_dispatch(error) => (

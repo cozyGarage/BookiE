@@ -421,6 +421,14 @@ impl GridView {
                         this.status = format!("Commit failed: {message}");
                         this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
                     }
+                    Err(CommitSessionError::Session(bookie_core::DriverError::TransactionRolledBackByServer {
+                        reason,
+                    })) => {
+                        this.transaction = None;
+                        this.sync_idle_notice(cx);
+                        this.status = format!("Transaction rolled back by the server before Commit: {reason}");
+                        this.push_notice(this.status.clone(), crate::notifications::NoticeKind::Error, cx);
+                    }
                     Err(error) => {
                         this.transaction = None;
                         this.sync_idle_notice(cx);

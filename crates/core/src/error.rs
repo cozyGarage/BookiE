@@ -28,6 +28,9 @@ pub enum DriverError {
     #[error("the server ended the session: {reason}")]
     SessionEndedByServer { reason: String },
 
+    #[error("the server ended the session and rolled back the transaction: {reason}")]
+    TransactionRolledBackByServer { reason: String },
+
     #[error("connection is read-only; mutations are not permitted")]
     ReadOnly,
 
@@ -86,7 +89,10 @@ pub enum DriverError {
 
 impl DriverError {
     pub fn is_disconnect(&self) -> bool {
-        matches!(self, Self::Disconnected | Self::SessionEndedByServer { .. })
+        matches!(
+            self,
+            Self::Disconnected | Self::SessionEndedByServer { .. } | Self::TransactionRolledBackByServer { .. }
+        )
     }
 
     pub fn non_atomic_batch_failure(statement_index: usize, source: DriverError) -> Self {
@@ -126,6 +132,7 @@ mod tests {
     fn a_session_ended_by_the_server_counts_as_a_disconnect() {
         assert!(DriverError::Disconnected.is_disconnect());
         assert!(DriverError::SessionEndedByServer { reason: "25P03".into() }.is_disconnect());
+        assert!(DriverError::TransactionRolledBackByServer { reason: "25P03".into() }.is_disconnect());
         assert!(!DriverError::TimedOut.is_disconnect());
     }
 

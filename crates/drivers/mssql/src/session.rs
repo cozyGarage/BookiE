@@ -43,7 +43,8 @@ impl MssqlSession {
             result,
             Err(DriverError::OperationOutcomeUnknown { .. }
                 | DriverError::Disconnected
-                | DriverError::SessionEndedByServer { .. })
+                | DriverError::SessionEndedByServer { .. }
+                | DriverError::TransactionRolledBackByServer { .. })
         ) && !result.as_ref().is_err_and(is_unsupported_result)
         {
             self.client = Some(client);

@@ -25,7 +25,11 @@ pub(crate) fn map_sqlx_error(err: sqlx::Error) -> DriverError {
     match err {
         Database(e) => {
             let sqlstate = e.code().map(|c| c.to_string());
-            if is_server_disconnect_sqlstate(sqlstate.as_deref()) {
+            if sqlstate.as_deref() == Some("25P03") {
+                DriverError::TransactionRolledBackByServer {
+                    reason: format!("{}: {}", sqlstate.as_deref().unwrap_or_default(), e.message()),
+                }
+            } else if is_server_disconnect_sqlstate(sqlstate.as_deref()) {
                 DriverError::SessionEndedByServer {
                     reason: format!("{}: {}", sqlstate.as_deref().unwrap_or_default(), e.message()),
                 }
