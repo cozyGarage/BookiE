@@ -72,6 +72,7 @@ impl GridView {
         });
         input.update(cx, |input, cx| {
             input.set_placeholder(kind.hint(), cx);
+            input.set_accessibility_label(kind.title(), cx);
             input.set_content("", cx);
         });
         self.structure.kind = Some(kind);
