@@ -9,7 +9,9 @@ use std::path::PathBuf;
 use bookie_transport::TransportError;
 
 use async_trait::async_trait;
-use bookie_core::{AuthMode, ConnectOptions, Connection, DatabaseDriver, DriverError, TlsConfig, TlsMode};
+use bookie_core::{
+    AuthMode, ConnectOptions, Connection, DatabaseDriver, DriverCapabilities, DriverError, TlsConfig, TlsMode,
+};
 use bookie_ssh::{SshAuth, SshConfig};
 
 struct FakeDriver {
@@ -79,6 +81,46 @@ impl DatabaseDriver for FakeDriver {
     }
 }
 
+struct CapabilityProfileDriver {
+    profile: DriverCapabilities,
+    legacy: DriverCapabilities,
+}
+
+#[async_trait]
+impl DatabaseDriver for CapabilityProfileDriver {
+    fn id(&self) -> &'static str {
+        "profiled"
+    }
+
+    fn display_name(&self) -> &'static str {
+        "Profiled"
+    }
+
+    fn default_port(&self) -> u16 {
+        5432
+    }
+
+    fn supports_integrated_auth(&self) -> bool {
+        self.legacy.supports_integrated_auth
+    }
+
+    fn supports_client_tls_auth(&self) -> bool {
+        self.legacy.supports_client_tls_auth
+    }
+
+    fn supports_strict_encryption(&self) -> bool {
+        self.legacy.supports_strict_encryption
+    }
+
+    fn capabilities(&self) -> DriverCapabilities {
+        self.profile
+    }
+
+    async fn connect(&self, _opts: ConnectOptions) -> Result<Box<dyn Connection>, DriverError> {
+        Err(DriverError::Unsupported("profile check reached connect".into()))
+    }
+}
+
 fn options() -> ConnectOptions {
     ConnectOptions {
         host: "db.example".into(),
@@ -87,6 +129,76 @@ fn options() -> ConnectOptions {
         username: "postgres".into(),
         tls: TlsConfig::disabled(),
         ..Default::default()
+    }
+}
+
+#[tokio::test]
+async fn transport_validation_uses_typed_auth_and_tls_capabilities() {
+    let directory = tempfile::tempdir().unwrap();
+    let cert = directory.path().join("client.crt");
+    let key = directory.path().join("client.key");
+    std::fs::write(&cert, b"certificate").unwrap();
+    std::fs::write(&key, b"private key").unwrap();
+    let client_tls = ConnectOptions {
+        tls: TlsConfig {
+            mode: TlsMode::VerifyFull,
+            client_cert: Some(cert),
+            client_key: Some(key),
+            ..TlsConfig::disabled()
+        },
+        ..options()
+    };
+    let mut kerberos = options();
+    kerberos.auth_mode = AuthMode::Kerberos;
+    let mut strict = options();
+    strict.tls.mode = TlsMode::Require;
+    strict.tls.strict_encryption = true;
+    let supported = CapabilityProfileDriver {
+        profile: DriverCapabilities {
+            supports_integrated_auth: true,
+            supports_client_tls_auth: true,
+            supports_strict_encryption: true,
+            ..Default::default()
+        },
+        legacy: DriverCapabilities::default(),
+    };
+    for opts in [kerberos.clone(), client_tls.clone(), strict.clone()] {
+        let error = refusal(&supported, opts, None, "typed support should reach driver connect").await;
+        assert!(error.to_string().contains("profile check reached connect"), "{error}");
+    }
+
+    for (profile, legacy, opts, expected) in [
+        (
+            DriverCapabilities::default(),
+            DriverCapabilities {
+                supports_integrated_auth: true,
+                ..Default::default()
+            },
+            kerberos,
+            "integrated authentication is not supported",
+        ),
+        (
+            DriverCapabilities::default(),
+            DriverCapabilities {
+                supports_client_tls_auth: true,
+                ..Default::default()
+            },
+            client_tls,
+            "does not support TLS client authentication",
+        ),
+        (
+            DriverCapabilities::default(),
+            DriverCapabilities {
+                supports_strict_encryption: true,
+                ..Default::default()
+            },
+            strict,
+            "does not support strict encryption",
+        ),
+    ] {
+        let driver = CapabilityProfileDriver { profile, legacy };
+        let error = refusal(&driver, opts, None, "typed lack of support must refuse the request").await;
+        assert!(error.to_string().contains(expected), "{error}");
     }
 }
 
