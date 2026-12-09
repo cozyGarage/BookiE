@@ -319,6 +319,31 @@ fn begin_transaction_fits_with_the_sidebar_open(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn begin_transaction_is_hidden_for_drivers_without_interactive_sessions(cx: &mut TestAppContext) {
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    let live = view.read_with(cx, |view, _| view.live.clone().expect("live connection"));
+    view.update(cx, |view, cx| {
+        view.tabs.open_query();
+        view.sync_grid_owner(cx);
+    });
+
+    for driver_id in ["clickhouse", "duckdb"] {
+        let unsupported = live.with_driver_id(driver_id);
+        view.update(cx, |view, cx| {
+            view.live = Some(unsupported);
+            view.sync_grid_owner(cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert!(
+            cx.debug_bounds("begin-transaction").is_none(),
+            "{driver_id} must not show Begin transaction"
+        );
+    }
+}
+
+#[gpui::test]
 fn compact_query_toolbar_keeps_transaction_controls_visible(cx: &mut TestAppContext) {
     let path = orders();
     let (view, cx) = saving_view(cx, &path);

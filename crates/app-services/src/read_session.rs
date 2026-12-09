@@ -134,6 +134,7 @@ pub struct ReadSession {
     generation: Uuid,
     database_name: String,
     supports_snapshot_cursor: bool,
+    pub(crate) supports_interactive_transactions: bool,
     single_result_set: bool,
     supports_updatable_views: bool,
     writable: bool,
@@ -168,6 +169,7 @@ impl ReadSession {
             generation,
             database_name: self.database_name.clone(),
             supports_snapshot_cursor: self.supports_snapshot_cursor,
+            supports_interactive_transactions: self.supports_interactive_transactions,
             single_result_set: self.single_result_set,
             supports_updatable_views: self.supports_updatable_views,
             writable: self.writable,
@@ -398,15 +400,17 @@ impl ReadSession {
         if !writable {
             saved.read_only = true;
         }
+        let driver = registry.get(&saved.driver_id);
         let database_name = selected_database(
             &saved.database,
-            registry
-                .get(&saved.driver_id)
-                .map_or("", |driver| driver.default_database()),
+            driver.as_ref().map_or("", |driver| driver.default_database()),
         );
-        let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
-        let single_result_set = registry
-            .get(&saved.driver_id)
+        let capabilities = driver.as_ref().map(|driver| driver.capabilities());
+        let supports_interactive_transactions = driver
+            .as_ref()
+            .is_some_and(|driver| driver.supports_interactive_transactions_for_database(&saved.database));
+        let single_result_set = driver
+            .as_ref()
             .is_some_and(|driver| driver.returns_at_most_one_result_set());
         let supports_snapshot_cursor = capabilities.is_some_and(|capabilities| capabilities.supports_snapshot_export);
         let supports_updatable_views = capabilities.is_some_and(|capabilities| capabilities.supports_updatable_views);
@@ -434,6 +438,7 @@ impl ReadSession {
             generation,
             database_name,
             supports_snapshot_cursor,
+            supports_interactive_transactions,
             single_result_set,
             supports_updatable_views,
             writable,
@@ -1122,6 +1127,34 @@ mod table_select_tests {
             let mut registry = DriverRegistry::new();
             registry.register(Arc::new(drivers_sqlite::SqliteDriver));
             Arc::new(registry)
+        }
+
+        #[tokio::test]
+        async fn read_session_reports_transaction_support_for_its_database() {
+            let (_directory, _path, _writer, saved) = fixture().await;
+            let file = ReadSession::open(
+                saved.clone(),
+                registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            assert!(file.supports_interactive_transactions);
+
+            let mut memory_saved = saved;
+            memory_saved.database = ":memory:".into();
+            let memory = ReadSession::open(
+                memory_saved,
+                registry(),
+                Arc::new(DatabaseService::new_isolated()),
+                CancellationToken::new(),
+                SessionAccess::Writable,
+            )
+            .await
+            .unwrap();
+            assert!(!memory.supports_interactive_transactions);
         }
 
         async fn name(writer: &dyn bookie_core::Connection) -> bookie_core::Value {

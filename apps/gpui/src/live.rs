@@ -114,6 +114,7 @@ pub struct LiveSession {
     inventory_epoch: AtomicU64,
     pub driver_id: String,
     pub reopen_read_session_after_write: bool,
+    pub supports_interactive_transactions: bool,
     pub label: String,
     tables: std::sync::Mutex<Arc<Vec<TableInfo>>>,
     catalog_truncated: std::sync::atomic::AtomicBool,
@@ -265,6 +266,7 @@ impl LiveSession {
         Ok(Arc::new(LiveSession {
             driver_id: opened.driver_id.clone(),
             reopen_read_session_after_write: opened.reopen_read_session_after_write,
+            supports_interactive_transactions: opened.supports_interactive_transactions,
             runtime,
             sessions,
             session_id: opened.session_id,
@@ -292,6 +294,7 @@ impl LiveSession {
         Arc::new(LiveSession {
             driver_id: opened.driver_id,
             reopen_read_session_after_write: opened.reopen_read_session_after_write,
+            supports_interactive_transactions: opened.supports_interactive_transactions,
             runtime: Arc::new(runtime),
             sessions,
             session_id: opened.session_id,
@@ -352,6 +355,9 @@ impl LiveSession {
         let reopen_read_session_after_write = driver
             .as_ref()
             .is_some_and(|driver| driver.capabilities().reopen_read_session_after_write);
+        let supports_interactive_transactions = driver
+            .as_ref()
+            .is_some_and(|driver| driver.capabilities().supports_interactive_transactions);
         let sessions = ReadSessionStore::new(
             registry,
             Arc::new(bookie_app_services::database_service::DatabaseService::new()),
@@ -366,6 +372,7 @@ impl LiveSession {
             column_cache: std::sync::Mutex::new(ColumnCache::default()),
             driver_id: driver_id.to_string(),
             reopen_read_session_after_write,
+            supports_interactive_transactions,
             label: self.label.clone(),
             tables: std::sync::Mutex::new(self.tables()),
             catalog_truncated: std::sync::atomic::AtomicBool::new(self.catalog_truncated()),

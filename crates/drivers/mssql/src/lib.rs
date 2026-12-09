@@ -120,6 +120,10 @@ impl DatabaseDriver for MssqlDriver {
         true
     }
 
+    fn supports_interactive_transactions(&self) -> bool {
+        true
+    }
+
     fn supports_updatable_views(&self) -> bool {
         true
     }

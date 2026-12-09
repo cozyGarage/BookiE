@@ -496,7 +496,11 @@ impl GridView {
 
     pub(crate) fn transaction_controls(&self, theme: Theme, compact: bool, cx: &mut Context<Self>) -> Div {
         let Some(transaction) = self.transaction.as_ref() else {
-            if !self.live.as_ref().is_some_and(|live| live.saved.is_some()) {
+            if !self
+                .live
+                .as_ref()
+                .is_some_and(|live| live.saved.is_some() && live.supports_interactive_transactions)
+            {
                 return div();
             }
             let label = if compact { "Begin" } else { "Begin transaction" };
