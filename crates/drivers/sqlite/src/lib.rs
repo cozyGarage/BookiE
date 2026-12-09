@@ -92,6 +92,10 @@ impl DatabaseDriver for SqliteDriver {
         true
     }
 
+    fn supports_interactive_transactions(&self) -> bool {
+        true
+    }
+
     fn supports_index_metadata(&self) -> bool {
         true
     }

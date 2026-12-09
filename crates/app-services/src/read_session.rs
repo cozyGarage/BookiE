@@ -134,6 +134,7 @@ pub struct ReadSession {
     generation: Uuid,
     database_name: String,
     supports_snapshot_cursor: bool,
+    pub(crate) supports_interactive_transactions: bool,
     single_result_set: bool,
     supports_updatable_views: bool,
     writable: bool,
@@ -148,6 +149,10 @@ pub(crate) async fn saved_connection(id: Uuid) -> Result<Option<SavedConnection>
         .await?
         .into_iter()
         .find(|saved| saved.id == id))
+}
+
+fn supports_interactive_transactions(driver_id: &str, database: &str, driver_supports: bool) -> bool {
+    driver_supports && (driver_id != "sqlite" || (!database.is_empty() && database != ":memory:"))
 }
 
 impl ReadSession {
@@ -168,6 +173,7 @@ impl ReadSession {
             generation,
             database_name: self.database_name.clone(),
             supports_snapshot_cursor: self.supports_snapshot_cursor,
+            supports_interactive_transactions: self.supports_interactive_transactions,
             single_result_set: self.single_result_set,
             supports_updatable_views: self.supports_updatable_views,
             writable: self.writable,
@@ -405,6 +411,11 @@ impl ReadSession {
                 .map_or("", |driver| driver.default_database()),
         );
         let capabilities = registry.get(&saved.driver_id).map(|driver| driver.capabilities());
+        let supports_interactive_transactions = supports_interactive_transactions(
+            &saved.driver_id,
+            &saved.database,
+            capabilities.is_some_and(|capabilities| capabilities.supports_interactive_transactions),
+        );
         let single_result_set = registry
             .get(&saved.driver_id)
             .is_some_and(|driver| driver.returns_at_most_one_result_set());
@@ -434,6 +445,7 @@ impl ReadSession {
             generation,
             database_name,
             supports_snapshot_cursor,
+            supports_interactive_transactions,
             single_result_set,
             supports_updatable_views,
             writable,
@@ -1441,6 +1453,19 @@ mod group_and_tag_tests {
                 .get(id)
                 .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod interactive_transaction_capability_tests {
+    use super::supports_interactive_transactions;
+
+    #[test]
+    fn sqlite_memory_connections_do_not_advertise_dedicated_transaction_sessions() {
+        assert!(!supports_interactive_transactions("sqlite", "", true));
+        assert!(!supports_interactive_transactions("sqlite", ":memory:", true));
+        assert!(supports_interactive_transactions("sqlite", "/tmp/bookie.db", true));
+        assert!(!supports_interactive_transactions("clickhouse", "db", false));
     }
 }
 
