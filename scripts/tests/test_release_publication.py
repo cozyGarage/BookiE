@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class ReleasePublicationTests(unittest.TestCase):
-    def test_gpui_linux_install_lists_all_direct_runtime_packages(self):
+    def test_gpui_linux_install_lists_observed_missing_runtime_packages(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()
         install = workflow.split("cat > \"dist/${name}/INSTALL.txt\" <<'EOF'\n", 1)[1].split("\n          EOF", 1)[0]
         for package in ("libxcb1", "libxkbcommon-x11-0", "libgssapi-krb5-2", "libsqlite3-0"):

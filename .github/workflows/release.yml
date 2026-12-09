@@ -165,7 +165,10 @@ jobs:
           Extract this archive, change into the extracted directory, and run ./bookie from a graphical X11 or Wayland session.
           Requires glibc 2.39 or newer and a Vulkan-capable graphics driver. On Ubuntu 24.04, install
           the host runtime libraries with:
-            sudo apt install libfontconfig1 libfreetype6 libwayland-client0 libxkbcommon0 libxkbcommon-x11-0 libxcb1 libvulkan1 libkrb5-3 libgssapi-krb5-2 libsqlite3-0
+            sudo apt install \
+              libfontconfig1 libfreetype6 libwayland-client0 libxkbcommon0 \
+              libxkbcommon-x11-0 libxcb1 libvulkan1 libkrb5-3 \
+              libgssapi-krb5-2 libsqlite3-0
           EOF
           tar -C dist -czf "dist/${name}.tar.gz" "$name"
           (cd dist && sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256")
