@@ -442,17 +442,31 @@ const PREVIEW_BYTES: isize = 4096;
 const COLLECTION_PREVIEW_OMITTED: &str = "Redis collection preview omitted";
 
 async fn string_preview(conn: &mut redis::aio::MultiplexedConnection, key: &[u8]) -> Result<Value, DriverError> {
-    let (length, bytes): (u64, Vec<u8>) = redis::pipe()
-        .atomic()
-        .cmd("STRLEN")
+    let (exists, bytes, length): (u8, Option<Vec<u8>>, u64) = redis::pipe()
+        .cmd("EXISTS")
         .arg(key)
         .cmd("GETRANGE")
         .arg(key)
         .arg(0)
         .arg(PREVIEW_BYTES - 1)
+        .cmd("STRLEN")
+        .arg(key)
         .query_async(conn)
         .await
         .map_err(map_redis_error)?;
+    if exists == 0 {
+        return Err(DriverError::Unsupported(
+            "Redis string changed while its preview was being read".into(),
+        ));
+    }
+    let bytes = bytes
+        .ok_or_else(|| DriverError::Unsupported("Redis string changed while its preview was being read".into()))?;
+    let expected_len = length.min(PREVIEW_BYTES as u64);
+    if bytes.len() as u64 != expected_len {
+        return Err(DriverError::Unsupported(
+            "Redis string changed while its preview was being read".into(),
+        ));
+    }
     if length <= PREVIEW_BYTES as u64 {
         return Ok(bytes_to_value(bytes));
     }
