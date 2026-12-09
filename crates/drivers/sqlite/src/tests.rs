@@ -9,6 +9,15 @@ fn structure_metadata_declarations_match_the_connection_impl() {
     assert!(source.contains(&["async fn ", "fetch_indexes("].concat()));
     assert!(source.contains(&["async fn ", "fetch_foreign_keys("].concat()));
 }
+
+#[test]
+fn interactive_transactions_need_a_file_backed_database() {
+    let driver = SqliteDriver;
+    assert!(driver.supports_interactive_transactions());
+    assert!(!driver.supports_interactive_transactions_for_database(""));
+    assert!(!driver.supports_interactive_transactions_for_database(":memory:"));
+    assert!(driver.supports_interactive_transactions_for_database("/tmp/bookie.db"));
+}
 use tempfile::TempDir;
 
 fn opts_for(path: &str) -> ConnectOptions {

@@ -65,15 +65,9 @@ async fn connection_loss_while_building_a_browse_page_fails_the_whole_page() {
                     match args.first().map(String::as_str) {
                         Some("CLIENT") => write.write_all(b"+OK\r\n").await.expect("reply CLIENT metadata"),
                         Some("SELECT") => write.write_all(b"+OK\r\n").await.expect("reply SELECT"),
-                        Some("MULTI") => write.write_all(b"+OK\r\n").await.expect("start Redis transaction"),
-                        Some("STRLEN" | "GETRANGE") => write
-                            .write_all(b"+QUEUED\r\n")
-                            .await
-                            .expect("queue Redis preview command"),
-                        Some("EXEC") => write
-                            .write_all(b"*2\r\n:5\r\n$5\r\nvalue\r\n")
-                            .await
-                            .expect("reply to Redis preview transaction"),
+                        Some("EXISTS") => write.write_all(b":1\r\n").await.expect("reply EXISTS"),
+                        Some("STRLEN") => write.write_all(b":5\r\n").await.expect("reply STRLEN"),
+                        Some("GETRANGE") => write.write_all(b"$5\r\nvalue\r\n").await.expect("reply GETRANGE"),
                         Some("SCAN") => write
                             .write_all(b"*2\r\n:0\r\n*1\r\n$11\r\nfixture:key\r\n")
                             .await
@@ -222,7 +216,7 @@ async fn deleted_string_refetch_returns_no_row_instead_of_an_empty_value() {
             tokio::spawn(async move {
                 let (read, mut write) = stream.into_split();
                 let mut read = BufReader::new(read);
-                let mut in_transaction = false;
+                let mut length_requests = 0;
                 loop {
                     let Ok(Some(args)) = read_resp_command(&mut read).await else {
                         return;
@@ -230,16 +224,13 @@ async fn deleted_string_refetch_returns_no_row_instead_of_an_empty_value() {
                     let response = match args.first().map(Vec::as_slice) {
                         Some(b"CLIENT") | Some(b"SELECT") => b"+OK\r\n".as_slice(),
                         Some(b"TYPE") => b"+string\r\n".as_slice(),
-                        Some(b"STRLEN") if !in_transaction => b":1\r\n".as_slice(),
-                        Some(b"MULTI") => {
-                            in_transaction = true;
-                            b"+OK\r\n".as_slice()
+                        Some(b"EXISTS") => b":0\r\n".as_slice(),
+                        Some(b"STRLEN") => {
+                            let response = if length_requests == 0 { b":1\r\n" } else { b":0\r\n" };
+                            length_requests += 1;
+                            response.as_slice()
                         }
-                        Some(b"EXISTS") | Some(b"STRLEN") | Some(b"GETRANGE") => b"+QUEUED\r\n".as_slice(),
-                        Some(b"EXEC") => {
-                            in_transaction = false;
-                            b"*3\r\n:0\r\n:0\r\n$0\r\n\r\n".as_slice()
-                        }
+                        Some(b"GETRANGE") => b"$0\r\n\r\n".as_slice(),
                         command => panic!("unexpected Redis command: {command:?}, args: {args:?}"),
                     };
                     write.write_all(response).await.unwrap();

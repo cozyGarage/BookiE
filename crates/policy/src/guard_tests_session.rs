@@ -788,14 +788,18 @@ async fn a_read_only_mysql_connection_allows_known_pure_functions() {
     let h = harness_with_driver(SessionScript::default(), true, "mysql");
     let mut session = h.guard.open_session().await.expect("open session");
 
-    run(&mut session, "SELECT CONCAT('book', UPPER('ie'))")
-        .await
-        .expect("known pure functions are safe on read-only connections");
+    let queries = [
+        "SELECT CONCAT('book', UPPER('ie'))",
+        "SELECT DATABASE()",
+        "SELECT CURRENT_USER()",
+    ];
+    for sql in queries {
+        run(&mut session, sql)
+            .await
+            .expect("known pure functions are safe on read-only connections");
+    }
 
-    assert_eq!(
-        h.script.sent.lock().expect("sent lock").as_slice(),
-        ["SELECT CONCAT('book', UPPER('ie'))"],
-    );
+    assert_eq!(h.script.sent.lock().expect("sent lock").as_slice(), queries,);
 }
 
 #[tokio::test]

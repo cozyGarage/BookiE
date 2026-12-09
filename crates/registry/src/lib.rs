@@ -73,4 +73,28 @@ mod tests {
             assert_eq!(driver.id(), id);
         }
     }
+
+    #[test]
+    fn interactive_transaction_capability_matches_the_session_drivers() {
+        let registry = default_registry();
+        for (id, expected) in [
+            ("cassandra", false),
+            ("clickhouse", false),
+            ("duckdb", false),
+            ("mongodb", false),
+            ("mssql", true),
+            ("mysql", true),
+            ("oracle", false),
+            ("postgres", true),
+            ("redis", false),
+            ("sqlite", true),
+        ] {
+            let driver = registry.get(id).unwrap_or_else(|| panic!("{id} is not registered"));
+            assert_eq!(
+                driver.capabilities().supports_interactive_transactions,
+                expected,
+                "{id}"
+            );
+        }
+    }
 }

@@ -84,6 +84,10 @@ impl DatabaseDriver for PgDriver {
         true
     }
 
+    fn supports_interactive_transactions(&self) -> bool {
+        true
+    }
+
     fn supports_database_listing(&self) -> bool {
         true
     }

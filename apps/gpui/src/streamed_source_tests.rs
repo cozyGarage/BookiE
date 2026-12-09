@@ -30,19 +30,26 @@ fn source() -> StreamedSource {
 }
 
 #[tokio::test]
-async fn row_snapshot_keeps_selected_page_alive_after_source_is_dropped() {
+async fn row_snapshot_keeps_selected_page_alive_and_releases_it_after_drop() {
     let source = source();
+    let budget = source.spool.page_budget();
     let expected = vec![crate::model::row_at(0), crate::model::row_at(1)];
     append(&source, 0, expected.clone(), false).await;
+    assert_eq!(budget.used_pages(), 1);
 
     let snapshot = source.snapshot_rows(&[1, 0]).unwrap();
     source.state().cache.release_spooled_pages();
     assert!(source.available_row(0).is_none());
     drop(source);
+    assert_eq!(budget.used_pages(), 1, "the snapshot is the last page owner");
 
     assert_eq!(snapshot.row_count(), 2);
     assert_eq!(snapshot.row(0), Some(expected[1].as_slice()));
     assert_eq!(snapshot.row(1), Some(expected[0].as_slice()));
+    drop(snapshot);
+    assert_eq!(budget.used_bytes(), 0);
+    assert_eq!(budget.used_cells(), 0);
+    assert_eq!(budget.used_pages(), 0);
 }
 
 #[tokio::test]
