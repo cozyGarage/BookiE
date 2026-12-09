@@ -142,6 +142,87 @@ fn transaction_result_retention_failure_leaves_a_warning(cx: &mut TestAppContext
     });
 }
 
+#[gpui::test]
+fn a_failed_transaction_statement_replaces_the_previous_result_messages(cx: &mut TestAppContext) {
+    use bookie_gpui::messages::MessageKind;
+    use bookie_gpui::shell::ResultView;
+
+    let path = orders();
+    let (view, cx) = saving_view(cx, &path);
+    view.update(cx, |view, cx| {
+        view.run_sql("SELECT * FROM missing_table".into(), cx);
+    });
+    until(&view, cx, "the first query fails", |view| {
+        view.status.starts_with("Could not complete the query")
+    });
+    let old_message = view.read_with(cx, |view, cx| {
+        view.active_result_messages(cx)
+            .entries()
+            .last()
+            .expect("the first query has an error message")
+            .text
+            .clone()
+    });
+
+    open_transaction(&view, cx, &path);
+    view.update(cx, |view, cx| {
+        view.run_in_transaction("UPDATE orders SET missing_column = 1 WHERE false".into(), cx);
+    });
+    until(&view, cx, "the transaction statement fails", |view| {
+        view.status.contains("The statement failed inside the transaction")
+    });
+    view.read_with(cx, |view, cx| {
+        assert!(view.transaction_open());
+        assert_eq!(view.panel.view, ResultView::Messages);
+        let messages = view.active_result_messages(cx).entries();
+        let current = messages.last().expect("the transaction failure is visible");
+        assert_eq!(current.kind, MessageKind::Error);
+        assert!(
+            current.text.contains("UPDATE orders SET missing_column"),
+            "{}",
+            current.text
+        );
+        assert_ne!(current.text, old_message);
+    });
+
+    view.update(cx, |view, cx| view.end_transaction(false, cx));
+    until(&view, cx, "the failed transaction is rolled back", |view| {
+        view.transaction.is_none()
+    });
+
+    view.update(cx, |view, cx| {
+        view.update_runs(cx, |runs| {
+            for slot in &mut runs.slots {
+                slot.pinned = true;
+                slot.estimated_bytes = usize::MAX;
+            }
+        });
+    });
+    open_transaction(&view, cx, &path);
+    view.update(cx, |view, cx| {
+        view.run_in_transaction("UPDATE orders SET missing_again = 1 WHERE false".into(), cx);
+    });
+    until(
+        &view,
+        cx,
+        "the failure message falls back when results cannot be retained",
+        |view| view.status.contains("Result could not be kept"),
+    );
+    view.read_with(cx, |view, _| {
+        let current = view.panel.messages.entries().last().expect("fallback failure message");
+        assert_eq!(current.kind, MessageKind::Error);
+        assert!(
+            current.text.contains("UPDATE orders SET missing_again"),
+            "{}",
+            current.text
+        );
+    });
+    view.update(cx, |view, cx| view.end_transaction(false, cx));
+    until(&view, cx, "the second failed transaction is rolled back", |view| {
+        view.transaction.is_none()
+    });
+}
+
 #[test]
 fn a_cancelled_transaction_wait_does_not_dispatch_the_write() {
     let path = orders();
