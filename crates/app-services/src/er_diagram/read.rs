@@ -163,6 +163,7 @@ fn terminal_metadata_error(error: &DriverError) -> bool {
             | DriverError::TimedOut
             | DriverError::Disconnected
             | DriverError::SessionEndedByServer { .. }
+            | DriverError::TransactionRolledBackByServer { .. }
             | DriverError::ConnectionRefused
             | DriverError::AuthFailed
             | DriverError::Tls(_)

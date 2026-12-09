@@ -779,6 +779,7 @@ fn a_reviewed_grid_save_cannot_write_outside_a_transaction_that_opened_later(cx:
 enum CommitResult {
     Denied,
     RolledBack,
+    ServerRolledBack,
     Unknown,
     CommittedCloseFails,
 }
@@ -811,6 +812,9 @@ impl bookie_core::Session for DeniedCommit {
         match self.result {
             CommitResult::Denied => Err(bookie_core::DriverError::PolicyDenied("commit denied".into())),
             CommitResult::RolledBack => Ok(bookie_core::SessionCommitOutcome::RolledBack),
+            CommitResult::ServerRolledBack => Err(bookie_core::DriverError::TransactionRolledBackByServer {
+                reason: "25P03: terminating connection due to idle-in-transaction timeout".into(),
+            }),
             CommitResult::Unknown => Err(bookie_core::DriverError::OperationOutcomeUnknown {
                 source: Box::new(bookie_core::DriverError::TimedOut),
             }),
@@ -818,7 +822,7 @@ impl bookie_core::Session for DeniedCommit {
         }
     }
     fn is_usable(&self) -> bool {
-        true
+        !matches!(self.result, CommitResult::ServerRolledBack)
     }
     fn transaction_open(&self) -> bool {
         true
@@ -897,6 +901,11 @@ fn terminal_commit_outcomes_are_not_reported_as_successful_retries(cx: &mut Test
         (
             CommitResult::RolledBack,
             "Transaction rolled back by the server",
+            Some(NoticeKind::Error),
+        ),
+        (
+            CommitResult::ServerRolledBack,
+            "Transaction rolled back by the server before Commit",
             Some(NoticeKind::Error),
         ),
         (

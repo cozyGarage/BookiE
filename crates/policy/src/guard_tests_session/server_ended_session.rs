@@ -64,6 +64,43 @@ async fn a_network_loss_inside_a_written_transaction_still_blocks_writes() {
 }
 
 #[tokio::test]
+async fn an_idle_transaction_timeout_before_commit_records_rollback_and_keeps_writes() {
+    let h = harness(
+        SessionScript {
+            server_rolled_back_on: Some("COMMIT"),
+            ..SessionScript::default()
+        },
+        false,
+    );
+
+    let mut session = h.guard.open_session().await.expect("open session");
+    run(&mut session, "BEGIN").await.expect("begin");
+    run(&mut session, "UPDATE items SET v = 1 WHERE id = 1")
+        .await
+        .expect("write");
+    let result = run(&mut session, "COMMIT").await;
+
+    assert!(result.is_err());
+    assert!(!session.is_usable(), "the server ended the session");
+    session.close().await.expect("close the retired session");
+    assert!(
+        !h.audit_state.governed_writes_disabled(),
+        "25P03 confirms the server rolled back before processing COMMIT"
+    );
+    let commits = outcomes_of(&h.audit, AuditOperationClass::TransactionCommit);
+    assert_eq!(commits.len(), 1, "one terminal record per commit intent: {commits:?}");
+    assert!(
+        commits.iter().any(|event| {
+            event.transaction_outcome == AuditTransactionOutcome::RolledBack
+                && event.terminal_status == AuditTerminalStatus::Failed
+                && event.error_category == Some(AuditErrorCategory::Connection)
+        }),
+        "{commits:?}"
+    );
+    assert!(rollback_outcomes(&h).is_empty(), "{commits:?}");
+}
+
+#[tokio::test]
 async fn a_server_ending_the_session_during_commit_stays_unknown() {
     let h = harness(
         SessionScript {

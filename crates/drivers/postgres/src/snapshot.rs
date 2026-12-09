@@ -1151,6 +1151,7 @@ fn snapshot_identity_error(error: DriverError) -> DriverError {
         | DriverError::TimedOut
         | DriverError::Disconnected
         | DriverError::SessionEndedByServer { .. }
+        | DriverError::TransactionRolledBackByServer { .. }
         | DriverError::OperationOutcomeUnknown { .. } => error,
         _ => DriverError::Unsupported(
             "PostgreSQL managed snapshots require access to the cluster system identifier".into(),

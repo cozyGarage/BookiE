@@ -94,6 +94,12 @@ impl McpToolError {
 
     pub(crate) fn from_write_error(error: &DriverError) -> Self {
         let (code, operation_outcome, transaction_outcome, message) = match error {
+            DriverError::TransactionRolledBackByServer { .. } => (
+                "transaction_rolled_back",
+                OperationOutcome::RolledBack,
+                TransactionOutcome::RolledBack,
+                "The server confirmed that the transaction was rolled back before the commit was processed.",
+            ),
             DriverError::OperationOutcomeUnknown { .. }
             | DriverError::CommitUnconfirmed(_)
             | DriverError::ConnectionRefused
@@ -297,6 +303,18 @@ mod tests {
             assert_eq!(envelope.code, "operation_outcome_unknown", "{error:?}");
             assert_eq!(envelope.operation_outcome, OperationOutcome::Unknown);
         }
+    }
+
+    #[test]
+    fn a_server_confirmed_transaction_rollback_is_not_reported_as_unknown() {
+        let error = McpToolError::from_write_error(&DriverError::TransactionRolledBackByServer {
+            reason: "25P03: idle-in-transaction timeout".into(),
+        });
+
+        assert_eq!(error.code, "transaction_rolled_back");
+        assert_eq!(error.operation_outcome, OperationOutcome::RolledBack);
+        assert_eq!(error.transaction_outcome, TransactionOutcome::RolledBack);
+        assert!(!error.message.contains("may have been applied"));
     }
 
     #[test]

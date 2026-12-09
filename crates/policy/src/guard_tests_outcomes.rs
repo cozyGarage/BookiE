@@ -121,6 +121,19 @@ fn read_only_transaction_error_is_a_known_failure_without_disabling_writes() {
 }
 
 #[test]
+fn a_server_confirmed_rollback_is_not_an_ambiguous_transaction_failure() {
+    let error = DriverError::TransactionRolledBackByServer {
+        reason: "25P03: idle-in-transaction timeout".into(),
+    };
+
+    assert!(!super::super::is_ambiguous_post_dispatch(&error));
+    assert_eq!(
+        super::super::transaction_error_outcome(&error),
+        (AuditTerminalStatus::Failed, AuditTransactionOutcome::RolledBack, false,)
+    );
+}
+
+#[test]
 fn errors_raised_before_a_statement_is_sent_are_known_failures() {
     for error in [
         DriverError::ConnectionRefused,

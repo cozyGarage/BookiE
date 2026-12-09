@@ -234,6 +234,7 @@ where
         Err(DriverError::TimedOut
             | DriverError::Disconnected
             | DriverError::SessionEndedByServer { .. }
+            | DriverError::TransactionRolledBackByServer { .. }
             | DriverError::OperationOutcomeUnknown { .. })
     ) {
         lifecycle.retire();

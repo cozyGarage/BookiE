@@ -25,6 +25,7 @@ struct SessionScript {
     fail_once_on: Option<&'static str>,
     disconnect_on: Option<&'static str>,
     server_ended_on: Option<&'static str>,
+    server_rolled_back_on: Option<&'static str>,
     query_error_on: Option<&'static str>,
     panic_on_close: bool,
     panic_on_status: bool,
@@ -74,9 +75,16 @@ impl bookie_core::Session for ScriptedSession {
         if self.script.disconnect_on == Some(sql) {
             return Err(DriverError::Disconnected);
         }
-        if self.script.server_ended_on == Some(sql) {
-            return Err(DriverError::SessionEndedByServer {
+        if self.script.server_rolled_back_on == Some(sql) {
+            self.usable = false;
+            return Err(DriverError::TransactionRolledBackByServer {
                 reason: "25P03: terminating connection due to idle-in-transaction timeout".into(),
+            });
+        }
+        if self.script.server_ended_on == Some(sql) {
+            self.usable = false;
+            return Err(DriverError::SessionEndedByServer {
+                reason: "57P01: terminating connection due to administrator command".into(),
             });
         }
         if self.script.query_error_on == Some(sql) {

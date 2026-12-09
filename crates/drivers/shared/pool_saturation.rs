@@ -80,6 +80,7 @@ pub async fn a_ping_still_reports_a_server_that_cannot_be_reached<
             outcome,
             Ok(Err(DriverError::Disconnected
                 | DriverError::SessionEndedByServer { .. }
+                | DriverError::TransactionRolledBackByServer { .. }
                 | DriverError::ConnectionRefused))
         ),
         "an unreachable server was reported as {outcome:?}"

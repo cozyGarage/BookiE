@@ -1194,7 +1194,10 @@ fn transaction_error_outcome(error: &DriverError) -> (AuditTerminalStatus, Audit
         | DriverError::DatabaseFileNotFound(_)
         | DriverError::AuthFailed
         | DriverError::IntegratedAuth(_)
-        | DriverError::Tls(_) => (AuditTerminalStatus::Failed, AuditTransactionOutcome::RolledBack, false),
+        | DriverError::Tls(_)
+        | DriverError::TransactionRolledBackByServer { .. } => {
+            (AuditTerminalStatus::Failed, AuditTransactionOutcome::RolledBack, false)
+        }
         _ => (AuditTerminalStatus::Unknown, AuditTransactionOutcome::Unknown, true),
     }
 }
@@ -1204,7 +1207,7 @@ fn interactive_transaction_error_outcome(error: &DriverError) -> (AuditTerminalS
         DriverError::Query { .. } | DriverError::ReadOnly => {
             (AuditTerminalStatus::Failed, AuditTransactionOutcome::Failed, false)
         }
-        DriverError::SessionEndedByServer { .. } => {
+        DriverError::SessionEndedByServer { .. } | DriverError::TransactionRolledBackByServer { .. } => {
             (AuditTerminalStatus::Failed, AuditTransactionOutcome::RolledBack, false)
         }
         _ => transaction_error_outcome(error),
@@ -1232,6 +1235,7 @@ pub fn is_ambiguous_post_dispatch(error: &DriverError) -> bool {
         | DriverError::ReadOnly
         | DriverError::PolicyDenied(_)
         | DriverError::Unsupported(_)
+        | DriverError::TransactionRolledBackByServer { .. }
         | DriverError::Cancelled
         | DriverError::TimedOut => false,
     }
@@ -1242,7 +1246,8 @@ fn error_category(error: &DriverError) -> AuditErrorCategory {
         DriverError::ConnectionRefused
         | DriverError::DatabaseFileNotFound(_)
         | DriverError::Disconnected
-        | DriverError::SessionEndedByServer { .. } => AuditErrorCategory::Connection,
+        | DriverError::SessionEndedByServer { .. }
+        | DriverError::TransactionRolledBackByServer { .. } => AuditErrorCategory::Connection,
         DriverError::AuthFailed | DriverError::IntegratedAuth(_) => AuditErrorCategory::Authentication,
         DriverError::Tls(_) => AuditErrorCategory::Tls,
         DriverError::Query { .. } => AuditErrorCategory::Query,
