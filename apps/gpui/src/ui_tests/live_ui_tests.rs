@@ -810,9 +810,10 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
         });
     });
     cx.run_until_parked();
-    assert!(copied(cx).is_some_and(|text| {
-        text.contains("VALUES (1, 'edited O''Brien'") && !text.contains("generated_total")
-    }));
+    assert!(
+        copied(cx)
+            .is_some_and(|text| { text.contains("VALUES (1, 'edited O''Brien'") && !text.contains("generated_total") })
+    );
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
             view.update_cell_edit(cx, |edit| edit.edits.clear());
