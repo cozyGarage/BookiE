@@ -801,6 +801,20 @@ fn a_selected_table_row_copies_as_tsv_csv_json_and_insert(cx: &mut TestAppContex
     });
     cx.update(|_, cx| {
         view.update(cx, |view, cx| {
+            view.update_cell_edit(cx, |edit| {
+                edit.edits.clear();
+                edit.edits.insert((0, 1), Cell::Text("edited O'Brien".into()));
+            });
+            view.edits_changed();
+            view.copy_selection_as(CopyFormat::Insert, cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(copied(cx).is_some_and(|text| {
+        text.contains("VALUES (1, 'edited O''Brien'") && !text.contains("generated_total")
+    }));
+    cx.update(|_, cx| {
+        view.update(cx, |view, cx| {
             view.update_cell_edit(cx, |edit| edit.edits.clear());
             view.edits_changed();
             view.live.as_ref().unwrap().forget_columns();
