@@ -781,6 +781,7 @@ class CiWorkflowTests(unittest.TestCase):
         job = re.search(r"(?ms)^  gpui-tests:\n(.*?)(?=^  [a-z][a-z0-9-]*:\n|\Z)", workflow).group(1)
         self.assertIn("timeout-minutes:", job)
         self.assertIn("needs: [pin-revision, gpui-build]", job)
+        self.assertIn("apt-get install -y --no-install-recommends libxkbcommon-x11-0", job)
         self.assertIn('prepare-test-bundle.sh "${{ needs.pin-revision.outputs.revision }}" gpui', job)
         self.assertIn('nextest run --archive-file "$BOOKIE_TEST_BUNDLE/nextest.tar.zst"', job)
         self.assertIn('mkdir -p "$TMPDIR/bookie-gpui-${GITHUB_RUN_ID}"', job)
