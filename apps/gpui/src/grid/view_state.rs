@@ -13,6 +13,39 @@ pub(crate) struct ViewState {
 }
 
 impl ViewState {
+    pub(crate) fn update_pager(&mut self, continuous: bool, update: impl FnOnce(&mut Pager)) -> bool {
+        let previous_window = if continuous {
+            0..self.dataset_count()
+        } else {
+            self.pager.window()
+        };
+        update(&mut self.pager);
+
+        let window = if continuous {
+            0..self.dataset_count()
+        } else {
+            self.pager.window()
+        };
+        if window == previous_window {
+            return false;
+        }
+        self.cell_cursor = self.cell_cursor.and_then(|cursor| {
+            let row = u64::try_from(cursor.row).ok()?;
+            let source_row = previous_window.start.checked_add(row)?;
+            let last_row = window.end.checked_sub(window.start)?.checked_sub(1)?;
+            let row = if previous_window.contains(&source_row) && window.contains(&source_row) {
+                source_row - window.start
+            } else {
+                row.min(last_row)
+            };
+            Some(Cursor {
+                row: usize::try_from(row).ok()?,
+                column: cursor.column,
+            })
+        });
+        true
+    }
+
     pub(crate) fn new(pager: Pager, source: crate::Source) -> Self {
         Self {
             mode: Mode::All,

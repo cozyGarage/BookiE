@@ -109,8 +109,10 @@ impl GridView {
             }
         });
         if run.get().is_some() && self.runs(cx).shown == run.get() {
+            let continuous = self.continuous;
             self.query_pane(cx).update(cx, |pane, _| {
-                pane.view.pager = pane.view.pager.with_received_total(rows)
+                pane.view
+                    .update_pager(continuous, |pager| *pager = pager.with_received_total(rows));
             });
         }
         if self.active_stream_run(cx) == run.get() {

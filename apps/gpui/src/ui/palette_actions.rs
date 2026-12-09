@@ -856,10 +856,14 @@ impl GridView {
         }
         match id {
             "pick-foreign-key" => self.begin_fk_pick(window, cx),
-            "first" => self.update_grid(cx, |grid| grid.pager.first()),
-            "previous" => self.update_grid(cx, |grid| grid.pager.previous()),
-            "next" => self.update_grid(cx, |grid| grid.pager.next()),
-            "last" => self.update_grid(cx, |grid| grid.pager.last()),
+            "first" => self.first_page(cx),
+            "previous" => {
+                self.previous_page(cx);
+            }
+            "next" => {
+                self.next_page(cx);
+            }
+            "last" => self.last_page(cx),
             "fit-visible-columns" => self.fit_visible_grid_columns(window, cx),
             "reset-grid-widths" => self.reset_grid_widths(window, cx),
             "find" => window.focus(&self.filters(cx).find.read(cx).focus_handle(cx), cx),
