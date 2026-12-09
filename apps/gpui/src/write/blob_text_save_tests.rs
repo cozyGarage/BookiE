@@ -54,7 +54,7 @@ fn editing_a_blob_in_a_text_column_saves_bytes_not_the_preview_label(cx: &mut Te
             assert_eq!(editor.read(cx).value().as_ref(), cell.display());
             assert_ne!(editor.read(cx).value().as_ref(), preview);
             editor.update(cx, |editor, cx| {
-                editor.set_value(&Cell::Bytes(replacement.clone()).display(), window, cx);
+                editor.set_value(Cell::Bytes(replacement.clone()).display(), window, cx);
             });
             view.apply_active_cell_edit(window, cx);
         });
