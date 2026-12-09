@@ -72,16 +72,15 @@ pub(super) async fn fetch_string_value(
     }
     let range_end = i64::try_from(MAX_QUERY_RESULT_BYTES - 1)
         .map_err(|_| DriverError::Unsupported("Redis value limit exceeds the protocol range".into()))?;
-    let (exists, current_length, bytes): (u8, u64, Option<Vec<u8>>) = redis::pipe()
-        .atomic()
+    let (exists, bytes, current_length): (u8, Option<Vec<u8>>, u64) = redis::pipe()
         .cmd("EXISTS")
-        .arg(&query.key)
-        .cmd("STRLEN")
         .arg(&query.key)
         .cmd("GETRANGE")
         .arg(&query.key)
         .arg(0)
         .arg(range_end)
+        .cmd("STRLEN")
+        .arg(&query.key)
         .query_async(&mut conn)
         .await
         .map_err(map_redis_error)?;
@@ -89,9 +88,6 @@ pub(super) async fn fetch_string_value(
         return Ok(empty_value_result());
     }
     let Some(bytes) = bytes else {
-        if current_length == 0 {
-            return Ok(empty_value_result());
-        }
         return Err(changed_value_error());
     };
     if current_length > max_bytes || usize::try_from(current_length).ok() != Some(bytes.len()) {

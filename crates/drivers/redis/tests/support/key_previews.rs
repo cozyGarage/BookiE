@@ -5,14 +5,10 @@ use drivers_redis::RedisDriver;
 
 use crate::{opts, start_redis};
 
-#[tokio::test]
-#[ignore = "requires docker"]
-async fn every_key_type_lists_with_type_and_complete_or_unavailable_value() {
-    let (_container, host, port) = start_redis().await;
-    let native = redis::Client::open(format!("redis://{host}:{port}/0")).unwrap();
-    let mut native_connection = native.get_multiplexed_async_connection().await.unwrap();
+async fn seed_key_types(connection: &mut redis::aio::MultiplexedConnection) {
     for command in [
         vec!["SET", "k_string", "hello"],
+        vec!["SET", "k_empty", ""],
         vec!["HSET", "k_hash", "field", "value"],
         vec!["RPUSH", "k_list", "a", "b"],
         vec!["SADD", "k_set", "m"],
@@ -23,8 +19,17 @@ async fn every_key_type_lists_with_type_and_complete_or_unavailable_value() {
         for argument in &command[1..] {
             cmd.arg(*argument);
         }
-        cmd.query_async::<redis::Value>(&mut native_connection).await.unwrap();
+        cmd.query_async::<redis::Value>(connection).await.unwrap();
     }
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn every_key_type_lists_with_type_and_complete_or_unavailable_value() {
+    let (_container, host, port) = start_redis().await;
+    let native = redis::Client::open(format!("redis://{host}:{port}/0")).unwrap();
+    let mut native_connection = native.get_multiplexed_async_connection().await.unwrap();
+    seed_key_types(&mut native_connection).await;
 
     let connection = RedisDriver.connect(opts(&host, port, "0")).await.unwrap();
     let rows = connection.fetch_rows(None, "db0", 0, 50).await.unwrap().rows;
@@ -37,6 +42,8 @@ async fn every_key_type_lists_with_type_and_complete_or_unavailable_value() {
 
     assert_eq!(find("k_string")[1], Value::Text("string".into()));
     assert_eq!(find("k_string")[4], Value::Text("hello".into()));
+    assert_eq!(find("k_empty")[1], Value::Text("string".into()));
+    assert_eq!(find("k_empty")[4], Value::Text(String::new()));
     assert_eq!(find("k_hash")[1], Value::Text("hash".into()));
     assert_eq!(find("k_hash")[3], Value::Int(1));
     assert_eq!(find("k_list")[3], Value::Int(2));
@@ -49,6 +56,75 @@ async fn every_key_type_lists_with_type_and_complete_or_unavailable_value() {
         );
     }
     assert_eq!(find("k_string")[2], Value::Int(-1), "no expiry is reported as -1");
+}
+
+#[tokio::test]
+#[ignore = "requires docker"]
+async fn read_only_acl_can_browse_and_refetch_strings_without_transaction_commands() {
+    let (_container, host, port) = start_redis().await;
+    let native = redis::Client::open(format!("redis://{host}:{port}/0")).unwrap();
+    let mut admin = native.get_multiplexed_async_connection().await.unwrap();
+    seed_key_types(&mut admin).await;
+    redis::cmd("ACL")
+        .arg("SETUSER")
+        .arg("bookie_ro")
+        .arg("reset")
+        .arg("on")
+        .arg(">read-only-test")
+        .arg("~*")
+        .arg("+@read")
+        .arg("+ping")
+        .arg("+info")
+        .arg("+select")
+        .arg("-@write")
+        .arg("-@admin")
+        .arg("-@dangerous")
+        .query_async::<()>(&mut admin)
+        .await
+        .unwrap();
+
+    let acl_client = redis::Client::open(format!("redis://bookie_ro:read-only-test@{host}:{port}/0")).unwrap();
+    let mut acl_connection = acl_client.get_multiplexed_async_connection().await.unwrap();
+    let multi = redis::cmd("MULTI").query_async::<()>(&mut acl_connection).await;
+    assert!(multi.is_err());
+
+    let mut read_only = opts(&host, port, "0");
+    read_only.username = "bookie_ro".into();
+    read_only.password = secrecy::SecretString::new("read-only-test".into());
+    let connection = RedisDriver.connect(read_only).await.unwrap();
+    let rows = connection.fetch_rows(None, "db0", 0, 50).await.unwrap().rows;
+    let find = |key: &str| rows.iter().find(|row| row[0] == Value::Text(key.into())).unwrap();
+    assert_eq!(find("k_string")[4], Value::Text("hello".into()));
+    assert_eq!(find("k_empty")[4], Value::Text(String::new()));
+    for key in ["k_hash", "k_list", "k_set", "k_zset", "k_stream"] {
+        assert!(matches!(find(key)[4], Value::Undecodable(_)), "{key} is listed");
+    }
+
+    let full = connection
+        .query_params(
+            "SELECT \"Value\" FROM \"db0\" WHERE \"Key\" = ?",
+            &[Value::Text("k_string".into())],
+        )
+        .await
+        .unwrap();
+    assert_eq!(full.rows, vec![vec![Value::Text("hello".into())]]);
+    let full_empty = connection
+        .query_params(
+            "SELECT \"Value\" FROM \"db0\" WHERE \"Key\" = ?",
+            &[Value::Text("k_empty".into())],
+        )
+        .await
+        .unwrap();
+    assert_eq!(full_empty.rows, vec![vec![Value::Text(String::new())]]);
+
+    assert!(connection.query("SET denied value").await.is_err());
+    let denied_exists: u8 = redis::cmd("EXISTS")
+        .arg("denied")
+        .query_async(&mut admin)
+        .await
+        .unwrap();
+    assert_eq!(denied_exists, 0);
+    assert!(connection.fetch_rows(None, "db0", 0, 50).await.is_ok());
 }
 
 #[tokio::test]
