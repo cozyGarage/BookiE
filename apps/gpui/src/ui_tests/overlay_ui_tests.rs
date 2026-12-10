@@ -186,6 +186,38 @@ fn opening_the_palette_closes_an_open_import_export_dropdown(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn opening_the_palette_closes_an_open_query_file_dropdown(cx: &mut TestAppContext) {
+    let (view, cx) = crate::ui_tests::open(cx);
+    cx.simulate_keystrokes("ctrl-t");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    let trigger = cx.debug_bounds("query-file-menu").expect("query File menu is visible");
+    cx.simulate_click(trigger.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_some()));
+
+    cx.simulate_keystrokes("ctrl-shift-p");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+
+    view.read_with(cx, |view, _| assert!(view.palette.open));
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_none()));
+    assert!(cx.debug_bounds("palette-surface").is_some());
+
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.update(|window, cx| window.render_frame(cx));
+    view.read_with(cx, |view, _| assert!(!view.palette.open));
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_none()));
+
+    let trigger = cx.debug_bounds("query-file-menu").expect("query File menu is visible");
+    cx.simulate_click(trigger.center(), Default::default());
+    cx.run_until_parked();
+    cx.update(|window, _| assert!(window.try_find_by_label("Open SQL file…").is_some()));
+}
+
+#[gpui::test]
 fn the_palette_stops_above_the_status_bar_in_a_short_window(cx: &mut TestAppContext) {
     let (_view, cx) = crate::ui_tests::open(cx);
     cx.simulate_resize(size(px(900.0), px(420.0)));

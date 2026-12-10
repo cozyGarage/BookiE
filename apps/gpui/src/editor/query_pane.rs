@@ -73,11 +73,16 @@ impl GridView {
             .border_b_1()
             .hairline(theme)
             .child(self.query_run_controls(theme, compact, cx))
-            .child(self.query_editor_find(theme, cx))
-            .child(self.query_editor_tools(compact, theme, cx))
-            .child(self.query_file_menu(theme, compact, cx))
+            .when(!self.palette.open, |toolbar| {
+                toolbar
+                    .child(self.query_editor_find(theme, cx))
+                    .child(self.query_editor_tools(compact, theme, cx))
+                    .child(self.query_file_menu(theme, compact, cx))
+            })
             .child(div().flex_1().min_w_0())
-            .when(compact, |toolbar| toolbar.child(self.query_context_menu(theme, cx)))
+            .when(compact && !self.palette.open, |toolbar| {
+                toolbar.child(self.query_context_menu(theme, cx))
+            })
             .when(!compact, |toolbar| {
                 toolbar
                     .child(self.query_connection_chip(theme, cx))
